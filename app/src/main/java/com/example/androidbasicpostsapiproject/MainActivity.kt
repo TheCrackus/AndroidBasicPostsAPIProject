@@ -7,14 +7,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.androidbasicpostsapiproject.core.ui.screen.BaseContainer
 import com.example.androidbasicpostsapiproject.domain.model.Creator
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.ui.dashboard.screen.PostsDashboardScreen
 import com.example.androidbasicpostsapiproject.ui.dashboard.state.PostsDashboardState
+import com.example.androidbasicpostsapiproject.ui.navigation.PostDetail
+import com.example.androidbasicpostsapiproject.ui.navigation.PostsDashboard
 import com.example.androidbasicpostsapiproject.ui.navigation.PostsNavHost
 import com.example.androidbasicpostsapiproject.ui.theme.AndroidBasicPostsAPIProjectTheme
 
@@ -31,8 +36,21 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val navController = rememberNavController()
+            val currentBackStackEntry by navController.currentBackStackEntryAsState()
+            val showBackButton = currentBackStackEntry?.destination?.hasRoute<PostDetail>() == true
 
-            PostsApp {
+            PostsApp(
+                showBackButton = showBackButton,
+                onBackClick = {
+                    navController.navigateUp()
+                },
+                onFeedClick = {
+                    navController.popBackStack(
+                        route = PostsDashboard,
+                        inclusive = false
+                    )
+                }
+            ) {
                 PostsNavHost(
                     navHostController = navController
                 )
@@ -50,16 +68,25 @@ class MainActivity : ComponentActivity() {
  * navigation destinations or DI-backed ViewModels.
  *
  * @param modifier [Modifier] applied to the underlying [BaseContainer].
+ * @param showBackButton When `true`, displays a back navigation button in the app bar.
+ * @param onBackClick Callback invoked when the top app bar back arrow is tapped.
+ * @param onFeedClick Callback invoked when the `Feed` action in the top app bar is tapped.
  * @param content Navigation graph or stateless screen rendered inside the app shell.
  */
 @Composable
 fun PostsApp(
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = false,
+    onBackClick: () -> Unit = {},
+    onFeedClick: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     AndroidBasicPostsAPIProjectTheme {
         BaseContainer(
             modifier = modifier.fillMaxSize(),
+            showBackButton = showBackButton,
+            onBackClick = onBackClick,
+            onFeedClick = onFeedClick,
             content = content
         )
     }

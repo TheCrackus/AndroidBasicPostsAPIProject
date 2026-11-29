@@ -36,4 +36,12 @@
     <string name="btn_create_post_cancel">CANCEL</string>
     <string name="create_post_success_title">Post creado</string>
     <string name="create_post_success_message">La creación del post fue exitosa.</string>
+
+    <!-- UI Elements for Post Detail -->
+    <string name="cd_navigate_back">Volver</string>
+    <string name="post_detail_header_format">Created by %1$s on %2$s</string>
+    <string name="post_detail_image_error">No se pudo cargar la imagen del post</string>
+    <string name="post_detail_error_message">No se pudo cargar el detalle del post</string>
+    <string name="btn_retry_post_detail">Reintentar</string>
+    <string name="btn_back_to_feed">Volver al Feed</string>
 </resources>

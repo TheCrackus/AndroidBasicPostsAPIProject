@@ -6,6 +6,7 @@ import com.example.androidbasicpostsapiproject.core.network.safeApiCall
 import com.example.androidbasicpostsapiproject.data.remote.api.PostsApiService
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
 import kotlinx.serialization.json.Json
 
@@ -21,6 +22,17 @@ class PostRemoteDataSourceImpl(
             json = json
         ) {
             apiService.getPosts()
+        }
+    }
+
+    override suspend fun getPostById(
+        postId: String
+    ): NetworkResult<PostDetailResponseDto> {
+        return safeApiCall(
+            dispatcher = dispatchers.io,
+            json = json
+        ) {
+            apiService.getPostById(postId = postId)
         }
     }
 

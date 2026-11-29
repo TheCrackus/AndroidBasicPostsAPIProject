@@ -28,6 +28,8 @@ val SPACING_SECTION = 40.dp
 
 // Component Dimensions
 val POST_CONTENT_INPUT_HEIGHT = 130.dp
+val POST_DETAIL_IMAGE_MIN_HEIGHT = 180.dp
+val POST_DETAIL_IMAGE_MAX_HEIGHT = 300.dp
 
 // Opacity / Alpha Tokens
 const val ALPHA_DISABLED_CONTAINER = 0.5f

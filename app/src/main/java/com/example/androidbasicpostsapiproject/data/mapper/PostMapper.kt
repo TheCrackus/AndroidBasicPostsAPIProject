@@ -5,6 +5,7 @@ import com.example.androidbasicpostsapiproject.core.constants.DEFAULT_POST_CONTE
 import com.example.androidbasicpostsapiproject.core.constants.DEFAULT_POST_TITLE
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatorDto
+import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
 import com.example.androidbasicpostsapiproject.domain.model.Creator
@@ -46,6 +47,13 @@ fun List<PostDto>.toDomain(): List<Post> = map { it.toDomain() }
 
 /** Maps a wrapped [PostsResponseDto] envelope to its domain list of [Post] models. */
 fun PostsResponseDto.toDomain(): List<Post> = this.posts.orEmpty().toDomain()
+
+/**
+ * Maps a wrapped [PostDetailResponseDto] envelope to a domain [Post], or returns `null` when
+ * [PostDetailResponseDto.post] is absent so the repository can emit a structured error instead
+ * of silently rendering an empty placeholder.
+ */
+fun PostDetailResponseDto.toDomainOrNull(): Post? = this.post?.toDomain()
 
 /**
  * Maps a [CreatePostResponseDto]

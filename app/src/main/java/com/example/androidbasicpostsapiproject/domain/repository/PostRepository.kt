@@ -15,6 +15,14 @@ interface PostRepository {
     fun getPosts(): Flow<NetworkResult<List<Post>>>
 
     /**
+     * Retrieves a single [Post] by its unique identifier as a cold [Flow] emitting
+     * [NetworkResult.Loading] followed by either [NetworkResult.Success] or [NetworkResult.Error].
+     *
+     * @param postId Unique identifier of the post to fetch.
+     */
+    fun getPostById(postId: String): Flow<NetworkResult<Post>>
+
+    /**
      * Submits a new post creation request as a cold [Flow] emitting [NetworkResult.Loading]
      * followed by either [NetworkResult.Success] with the created [Post] or [NetworkResult.Error].
      *

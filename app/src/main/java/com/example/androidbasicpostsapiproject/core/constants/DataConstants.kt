@@ -8,6 +8,10 @@ const val POST_API_ENDPOINT = "feed/posts"
 
 const val CREATE_POST_API_ENDPOINT = "feed/post"
 
+const val POST_DETAIL_API_ENDPOINT = "feed/post/{postId}"
+
+const val POST_ID_PATH_PARAM = "postId"
+
 const val POSTS_RESPONSE_LIST_DTO = "posts"
 
 const val POST_RESPONSE_MESSAGE_DTO = "message"

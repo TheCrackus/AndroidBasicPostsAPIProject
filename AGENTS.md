@@ -23,6 +23,7 @@ Este documento contiene la arquitectura, tecnologías, reglas de diseño y el es
   - **Dispositivo Físico:** `http://<IP_LOCAL_DE_TU_PC>:8080/` *(ambos en la misma red Wi-Fi)*.
 - **Endpoints Actuales:**
   - `GET /feed/posts` -> Retorna lista de posts envuelta en `{ posts: [{ _id, title, content, imageUrl, creator: { name }, createdAt }] }`.
+  - `GET /feed/post/:postId` -> Retorna el detalle de un post envuelto en `{ message, post }`.
   - `POST /feed/post` -> Creación de post enviando `{ title, content }` y retornando `{ message, post }`.
 - **Tráfico HTTP (No seguro):** Habilitado en `AndroidManifest.xml` con `android:usesCleartextTraffic="true"` y permisos `INTERNET` / `ACCESS_NETWORK_STATE`.
 
@@ -34,6 +35,7 @@ Este documento contiene la arquitectura, tecnologías, reglas de diseño y el es
 | **UI** | Jetpack Compose (Material 3) | BOM `2026.02.01` |
 | **Lifecycle en Compose** | `androidx.lifecycle:lifecycle-runtime-compose` | `2.8.7` |
 | **Navegación** | Type-Safe Navigation Compose (`navigation-compose`) | `2.10.2` |
+| **Imágenes** | Coil 3 (`coil-compose`, `coil-network-okhttp`) | `3.4.0` |
 | **Serialización** | Kotlinx Serialization Plugin + JSON | `1.8.0` / Kotlin `2.2.10` |
 | **Arquitectura** | Clean Architecture + MVI/MVVM Idiomático con UDF | - |
 | **Inyección de Dependencias** | Koin (`koin-android`, `koin-androidx-compose`) | `4.0.0` |
@@ -60,10 +62,11 @@ com.example.androidbasicpostsapiproject/
 │   │   ├── NetworkResult.kt            # Tipo sellado genérico (Success<T>, Error, Loading) y GenericApiErrorResponse (@Serializable)
 │   │   └── SafeApiCall.kt              # Ejecución segura con dispatcher inyectable, parser Json (kotlinx.serialization) y rethrow de CancellationException
 │   ├── utils/
-│   │   └── DateUtils.kt                # Utilidades transversales (formatPostDate para fechas en UI, retorna null si está vacía)
+│   │   ├── DateUtils.kt                # Utilidades transversales (formatPostDate para fechas en UI, retorna null si está vacía)
+│   │   └── ImageUrlUtils.kt            # Resolución de imageUrl relativas contra BASE_URL y preservación de URLs absolutas (resolvePostImageUrl)
 │   └── ui/                             # Infraestructura y Clases Base para la Capa UI
 │       ├── screen/
-│       │   ├── BaseContainer.kt        # Scaffold global con TopAppBar temática MessageNode (MaterialTheme) e innerPadding
+│       │   ├── BaseContainer.kt        # Scaffold global con TopAppBar temática MessageNode (flecha back opcional, Feed y Logout) e innerPadding
 │       │   ├── BaseNotificationDialog.kt # Componente genérico reutilizable para diálogos emergentes informativos/éxito con onDismiss y onConfirm
 │       │   ├── BaseScreenOverlay.kt    # Overlay reutilizable con CircularProgressIndicator, AlertDialog de error y BaseNotificationDialog
 │       │   └── ObserveAsEvents.kt      # Helper Composable que colecta Flow respetando Lifecycle.State.STARTED
@@ -82,32 +85,33 @@ com.example.androidbasicpostsapiproject/
 │   │   └── PostRepository.kt           # CONTRATO (Interface con Flow<NetworkResult<T>>)
 │   └── usecase/
 │       ├── GetPostsUseCase.kt          # Caso de uso: Listar posts
+│       ├── GetPostByIdUseCase.kt       # Caso de uso: Consultar detalle de post por ID
 │       └── CreatePostUseCase.kt        # Caso de uso: Crear post
 │
 ├── data/                               # IMPLEMENTACIÓN (Acceso a red y fuentes externas)
 │   ├── remote/
 │   │   ├── api/
-│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, POST feed/post)
+│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, GET feed/post/{postId}, POST feed/post)
 │   │   ├── model/
-│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, CreatorDto, PostDto, CreatePostRequest/ResponseDto)
+│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, PostDetailResponseDto, CreatorDto, PostDto, CreatePostRequest/ResponseDto)
 │   │   └── datasource/
 │   │       ├── PostRemoteDataSource.kt     # Interface del origen de datos remoto
 │   │       └── PostRemoteDataSourceImpl.kt # Implementación que invoca safeApiCall con DispatcherProvider y Json inyectados
 │   ├── mapper/
-│   │   └── PostMapper.kt               # Extensiones: CreatorDto/PostDto/List<PostDto>/PostsResponseDto/CreatePostResponseDto.toDomain()
+│   │   └── PostMapper.kt               # Extensiones: toDomain() y PostDetailResponseDto.toDomainOrNull()
 │   └── repository/
 │       └── PostRepositoryImpl.kt       # Implementa PostRepository de Domain usando DispatcherProvider inyectado
 │
 ├── di/                                 # Módulos de Inyección de Dependencias (Koin)
 │   ├── NetworkModule.kt                # DispatcherProvider, Json, HttpLoggingInterceptor (solo DEBUG), OkHttp, Retrofit, PostsApiService
 │   ├── DataModule.kt                   # PostRemoteDataSource, PostRepository
-│   ├── DomainModule.kt                 # GetPostsUseCase, CreatePostUseCase
-│   └── UiModule.kt                     # PostsDashboardViewModel y CreatePostViewModel registrados con viewModelOf
+│   ├── DomainModule.kt                 # GetPostsUseCase, GetPostByIdUseCase, CreatePostUseCase
+│   └── UiModule.kt                     # PostsDashboardViewModel, CreatePostViewModel y PostDetailViewModel registrados con viewModelOf
 │
 ├── ui/                                 # Capa de Presentación (Compose)
 │   ├── theme/                          # Color (Light/Dark MessageNode), Theme (dynamicColor = false), Type (estilos semánticos M3)
 │   ├── navigation/
-│   │   └── PostsNavHost.kt             # PostsNavHost con rutas tipadas (PostsDashboard y dialog<CreatePost>) y resultados vía SavedStateHandle (sin ViewModels)
+│   │   └── PostsNavHost.kt             # PostsNavHost con rutas tipadas (PostsDashboard, PostDetail(postId) y dialog<CreatePost>) y resultados vía SavedStateHandle (sin ViewModels)
 │   ├── create/
 │   │   ├── screen/
 │   │   │   └── CreatePostScreen.kt     # CreatePostRoot (Stateful) y CreatePostScreen (Stateless modal con ImagePickerSection) + Previews Light/Dark
@@ -116,6 +120,14 @@ com.example.androidbasicpostsapiproject/
 │   │       ├── CreatePostState.kt      # CreatePostState(baseData, title, content, isSubmitEnabled) : BaseState
 │   │       ├── CreatePostEvent.kt      # OnTitleChange, OnContentChange, SelectImageClick, SubmitPost, DismissError, DismissDialog, ConfirmSuccessDialog, CancelClick : BaseEvent
 │   │       └── CreatePostEffect.kt     # NavigateBack, NavigateBackWithSuccess : BaseEffect
+│   ├── detail/
+│   │   ├── screen/
+│   │   │   └── PostDetailScreen.kt     # PostDetailRoot (Stateful) y PostDetailScreen (Stateless con Coil 3 + estado de error persistente) + Previews Light/Dark/NoImage/Error
+│   │   └── state/
+│   │       ├── PostDetailViewModel.kt  # Lee postId vía SavedStateHandle.toRoute<PostDetail>(), inyecta GetPostByIdUseCase y cancela fetchPostJob solapados
+│   │       ├── PostDetailState.kt      # PostDetailState(baseData, post, hasLoadError) : BaseState
+│   │       ├── PostDetailEvent.kt      # LoadPost, RetryClick, DismissError, NavigateBackClick : BaseEvent
+│   │       └── PostDetailEffect.kt     # NavigateBack : BaseEffect
 │   └── dashboard/
 │       ├── screen/
 │       │   └── PostsDashboardScreen.kt # PostsDashboardRoot (Stateful con soporte shouldRefreshPosts) y PostsDashboardScreen (Stateless) + Previews (Light, Dark, Empty)
@@ -125,7 +137,7 @@ com.example.androidbasicpostsapiproject/
 │           ├── PostsDashboardEvent.kt     # LoadPosts, DismissError, OnStatusChange, acciones de post : BaseEvent
 │           └── PostsDashboardEffect.kt    # Efectos de navegación y avisos : BaseEffect
 │
-├── MainActivity.kt                     # Activity principal con enableEdgeToEdge(), PostsApp (Slot API + Light/Dark Preview) y PostsNavHost
+├── MainActivity.kt                     # Activity principal con enableEdgeToEdge(), PostsApp (Slot API, back arrow en PostDetail y Feed popBackStack) y PostsNavHost
 └── PostsApplication.kt                 # Application Class: inicializa Koin (androidLogger solo en BuildConfig.DEBUG) con los 4 módulos
 ```
 
@@ -274,19 +286,23 @@ com.example.androidbasicpostsapiproject/
   - Creación del componente reutilizable `BaseNotificationDialog.kt` (`core/ui/screen/`, con `@PreviewLightDark`) e integración en `BaseScreenOverlay.kt` con callbacks `onDialogDismiss` y `onDialogConfirm`.
   - Actualización de `CreatePostViewModel` / `CreatePostEvent` / `CreatePostScreen`: al crearse el post con éxito se muestra el diálogo de confirmación y al pulsar "Aceptar" (`ConfirmSuccessDialog`) se hace dismiss del diálogo y se ejecuta `NavigateBackWithSuccess`.
   - Agregada sección `ImagePickerSection` (`IMAGE` / `Choose File` / `No file chosen`) en `CreatePostScreen.kt` con `TODO` pendiente de conexión a Photo Picker y envío multipart al backend Node.js.
+- [x] **Implementación del Flujo de Detalle de Post (`GET /feed/post/:postId`), Coil 3 y Navegación Back:**
+  - Integración de Coil 3 (`3.4.0`: `coil-compose`, `coil-network-okhttp`, compatible con Kotlin `2.2.10` y OkHttp `4.12.0`) y `material-icons-core` en `libs.versions.toml` y `app/build.gradle.kts`.
+  - Utilidad pura `resolvePostImageUrl` en `core/utils/ImageUrlUtils.kt`, constantes de endpoint/path en `DataConstants.kt`, dimensiones de imagen en `UiConstants.kt`, tipografía `headlineMedium`/`titleSmall` en `Type.kt` y recursos en `res/values/strings.xml`.
+  - Extensión retrocompatible de `BaseContainer.kt` (`showBackButton`, `onBackClick`, `onFeedClick` + `BaseContainerWithBackPreview`) y conexión reactiva en `MainActivity.kt` (`currentBackStackEntryAsState()` + `hasRoute<PostDetail>()`).
+  - Capa `data`/`domain`/`di`: `PostDetailResponseDto`, `PostsApiService.getPostById`, `PostRemoteDataSource(Impl).getPostById`, `PostDetailResponseDto.toDomainOrNull()`, `PostRepository(Impl).getPostById` (con validaciones de `postId` en blanco y `post == null`), `GetPostByIdUseCase` y registro Koin en `DomainModule` / `UiModule`.
+  - Capa `ui`: ruta tipada `@Serializable data class PostDetail(val postId: String)` y conexión del botón `VIEW` en `PostsNavHost.kt`; `PostDetailState`, `PostDetailEvent`, `PostDetailEffect`, `PostDetailViewModel` (lectura vía `SavedStateHandle.toRoute<PostDetail>()`) y `PostDetailScreen` (layout centrado MessageNode con `SubcomposeAsyncImage`, recuperación inline de error y 4 `@Preview` privadas con `LocalAsyncImagePreviewHandler`).
+  - Pruebas unitarias agregadas: `ImageUrlUtilsTest`, `PostMapperTest` y `PostRepositoryImplTest`.
 
 ---
 
 ## 7. Próximos Pasos Sugeridos (Para el siguiente Chat)
-1. **Flujo de Detalle de Post:**
-   - Crear `PostDetailScreen` con ruta `@Serializable data class PostDetailRoute(val postId: String)`.
-   - Conectar `ViewPostClick` para navegar a la pantalla de detalle.
-2. **Flujo de Edición de Post (`PUT /feed/post/:postId`):**
+1. **Flujo de Edición de Post (`PUT /feed/post/:postId`):**
    - Extender el formulario de post o crear componentes reutilizables para edición.
    - Conectar `EditPostClick` desde `PostsDashboardScreen`.
-3. **Integración de Eliminación de Post:**
+2. **Integración de Eliminación de Post:**
    - Definir endpoint `DELETE /feed/post/{postId}` en `PostsApiService` y `DeletePostUseCase`.
-4. **Carga de Imágenes Remotas:**
-   - Integrar Coil (`io.coil-kt:coil-compose`) para renderizar `imageUrl` cuando no sea `null`.
-5. **Cobertura de Pruebas Unitarias (Pendiente Bloque B.5):**
-   - Agregar tests unitarios para `PostMapper`, `SafeApiCall`, `PostRepositoryImpl`, `CreatePostUseCase`, `PostsDashboardViewModel` y `CreatePostViewModel` aprovechando `DispatcherProvider` inyectado.
+3. **Subida de Imágenes en Create/Edit Post:**
+   - Conectar `ImagePickerSection` al Photo Picker de Android y envío `multipart/form-data` al backend Node.js.
+4. **Cobertura de Pruebas Unitarias Restante (Pendiente Bloque B.5):**
+   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `PostsDashboardViewModel`, `CreatePostViewModel` y `PostDetailViewModel` aprovechando `DispatcherProvider` inyectado.

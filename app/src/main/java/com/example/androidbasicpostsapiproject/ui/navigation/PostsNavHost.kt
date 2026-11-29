@@ -12,6 +12,7 @@ import androidx.navigation.compose.dialog
 import com.example.androidbasicpostsapiproject.core.constants.NAV_RESULT_POST_CREATED
 import com.example.androidbasicpostsapiproject.ui.create.screen.CreatePostRoot
 import com.example.androidbasicpostsapiproject.ui.dashboard.screen.PostsDashboardRoot
+import com.example.androidbasicpostsapiproject.ui.detail.screen.PostDetailRoot
 import kotlinx.serialization.Serializable
 
 /** Type-safe navigation route for the main posts feed dashboard. */
@@ -21,6 +22,12 @@ object PostsDashboard
 /** Type-safe navigation route for creating a new post. */
 @Serializable
 object CreatePost
+
+/** Type-safe navigation route for viewing the details of a single post. */
+@Serializable
+data class PostDetail(
+    val postId: String
+)
 
 /**
  * Root Navigation Compose graph defining the app's type-safe destinations.
@@ -62,6 +69,21 @@ fun PostsNavHost(
                 },
                 onNavigateToCreate = {
                     navHostController.navigate(route = CreatePost)
+                },
+                onNavigateToDetail = { postId ->
+                    if (postId.isNotBlank()) {
+                        navHostController.navigate(
+                            route = PostDetail(postId = postId)
+                        )
+                    }
+                }
+            )
+        }
+
+        composable<PostDetail> {
+            PostDetailRoot(
+                onNavigateBack = {
+                    navHostController.popBackStack()
                 }
             )
         }

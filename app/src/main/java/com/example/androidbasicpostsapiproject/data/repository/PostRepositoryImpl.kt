@@ -1,8 +1,10 @@
 package com.example.androidbasicpostsapiproject.data.repository
 
+import com.example.androidbasicpostsapiproject.core.constants.EMPTY_RESPONSE_ERROR_TITLE
 import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvider
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.mapper.toDomain
+import com.example.androidbasicpostsapiproject.data.mapper.toDomainOrNull
 import com.example.androidbasicpostsapiproject.data.remote.datasource.PostRemoteDataSource
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostRequestDto
 import com.example.androidbasicpostsapiproject.domain.model.Post
@@ -15,7 +17,8 @@ import kotlinx.coroutines.flow.flowOn
  * Default [PostRepository] implementation backed by [PostRemoteDataSource].
  *
  * Emits [NetworkResult.Loading] before querying the remote source, maps DTO envelopes to pure
- * domain models via [toDomain], and executes upstream work on [DispatcherProvider.io].
+ * domain models via [toDomain] / [toDomainOrNull], and executes upstream work on
+ * [DispatcherProvider.io].
  *
  * @param remoteDataSource Remote data source executing API requests.
  * @param dispatchers Injectable [DispatcherProvider] controlling upstream execution context.
@@ -34,6 +37,44 @@ class PostRepositoryImpl(
                     data = result.data.toDomain()
                 )
             )
+
+            is NetworkResult.Error -> emit(
+                value = result
+            )
+
+            is NetworkResult.Loading -> Unit
+        }
+    }.flowOn(context = dispatchers.io)
+
+    override fun getPostById(postId: String): Flow<NetworkResult<Post>> = flow {
+        emit(value = NetworkResult.Loading)
+
+        if (postId.isBlank()) {
+            emit(
+                value = NetworkResult.Error(
+                    errorTitle = EMPTY_RESPONSE_ERROR_TITLE
+                )
+            )
+            return@flow
+        }
+
+        when (val result = remoteDataSource.getPostById(postId = postId)) {
+            is NetworkResult.Success -> {
+                val mappedPost = result.data.toDomainOrNull()
+                if (mappedPost != null) {
+                    emit(
+                        value = NetworkResult.Success(
+                            data = mappedPost
+                        )
+                    )
+                } else {
+                    emit(
+                        value = NetworkResult.Error(
+                            errorTitle = EMPTY_RESPONSE_ERROR_TITLE
+                        )
+                    )
+                }
+            }
 
             is NetworkResult.Error -> emit(
                 value = result
