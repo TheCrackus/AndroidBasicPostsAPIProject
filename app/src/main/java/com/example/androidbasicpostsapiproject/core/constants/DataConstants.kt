@@ -33,3 +33,31 @@ const val POST_CREATOR_NAME_DTO = "name"
 const val POST_CREATED_AT_DTO = "createdAt"
 
 const val POST_TIMEOUT_SECONDS = 15L
+
+const val POST_IMAGE_PART_NAME = "image"
+
+const val POST_MIN_TEXT_LENGTH = 5
+
+const val MAX_POST_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
+
+const val IMAGE_MIME_TYPE_PNG = "image/png"
+
+const val IMAGE_MIME_TYPE_JPG = "image/jpg"
+
+const val IMAGE_MIME_TYPE_JPEG = "image/jpeg"
+
+val SUPPORTED_IMAGE_MIME_TYPES = setOf(
+    IMAGE_MIME_TYPE_PNG,
+    IMAGE_MIME_TYPE_JPG,
+    IMAGE_MIME_TYPE_JPEG
+)
+
+const val IMAGE_EXT_PNG = "png"
+
+const val IMAGE_EXT_JPG = "jpg"
+
+const val IMAGE_EXT_JPEG = "jpeg"
+
+const val DEFAULT_POST_IMAGE_FILENAME_PNG = "post_image.png"
+
+const val DEFAULT_POST_IMAGE_FILENAME_JPG = "post_image.jpg"

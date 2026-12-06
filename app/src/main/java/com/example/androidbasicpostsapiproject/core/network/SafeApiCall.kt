@@ -29,7 +29,9 @@ private val defaultNetworkJson = Json {
  * Handles:
  * - Successful 2xx responses with a non-null body -> [NetworkResult.Success].
  * - Successful 2xx responses with a null body -> [NetworkResult.Error].
- * - Non-2xx HTTP responses -> parses [GenericApiErrorResponse] via [json] with HTTP fallback.
+ * - Non-2xx HTTP responses -> parses [GenericApiErrorResponse] via [json], placing the HTTP status
+ *   prefix in `errorTitle` and the human-readable server message in `errorBody` without leaking raw
+ *   JSON (`{...}` / `[...]`) to presentation layers.
  * - [SocketTimeoutException] and [IOException] -> descriptive [NetworkResult.Error].
  * - Structured concurrency -> rethrows [CancellationException] so parent scopes cancel cleanly.
  *
@@ -60,23 +62,36 @@ suspend fun <T> safeApiCall(
                     )
                 }
             } else {
-                val rawError = response.errorBody()?.string()
+                val rawError = response.errorBody()?.string()?.trim()?.takeIf { it.isNotEmpty() }
 
                 val parsedMessage = try {
                     rawError?.let {
                         val parsed = json.decodeFromString<GenericApiErrorResponse>(it)
-                        parsed.message ?: parsed.error
+                        (parsed.message ?: parsed.error)?.trim()?.takeIf { msg -> msg.isNotEmpty() }
                     }
                 } catch (_: Exception) {
                     null
                 }
 
-                NetworkResult.Error(
-                    code = response.code(),
-                    errorTitle = parsedMessage ?: response.message()
-                        .ifBlank { ERROR_HTTP_PREFIX + " ${response.code()}" },
-                    errorBody = rawError
-                )
+                val httpErrorTitle = "$ERROR_HTTP_PREFIX ${response.code()}"
+
+                if (parsedMessage != null) {
+                    NetworkResult.Error(
+                        code = response.code(),
+                        errorTitle = httpErrorTitle,
+                        errorBody = parsedMessage
+                    )
+                } else {
+                    val sanitizedRawError = rawError?.takeUnless {
+                        it.startsWith(prefix = "{") || it.startsWith(prefix = "[")
+                    }
+
+                    NetworkResult.Error(
+                        code = response.code(),
+                        errorTitle = response.message().ifBlank { httpErrorTitle },
+                        errorBody = sanitizedRawError
+                    )
+                }
             }
         } catch (_: SocketTimeoutException) {
             NetworkResult.Error(

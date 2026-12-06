@@ -28,6 +28,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Passive metadata declaration (never instantiated or executed as a Service) recommended by
+            Android's official Photo Picker guide. Google Play Services inspects this entry on
+            API 24-29 devices to install the backported Photo Picker module automatically; devices
+            without Play Services transparently fall back to ACTION_OPEN_DOCUMENT.
+        -->
+        <service
+            android:name="com.google.android.gms.metadata.ModuleDependencies"
+            android:enabled="false"
+            android:exported="false"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="com.google.android.gms.metadata.MODULE_DEPENDENCIES" />
+            </intent-filter>
+            <meta-data
+                android:name="photopicker_activity:0:required"
+                android:value="" />
+        </service>
     </application>
 
 </manifest>

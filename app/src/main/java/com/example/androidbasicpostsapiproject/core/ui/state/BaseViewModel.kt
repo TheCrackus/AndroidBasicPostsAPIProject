@@ -2,6 +2,7 @@ package com.example.androidbasicpostsapiproject.core.ui.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.androidbasicpostsapiproject.core.ui.screen.ObserveAsEvents
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,7 @@ abstract class BaseViewModel<S : BaseState, E : BaseEvent, EF : BaseEffect>(
 
     /**
      * Single-consumer stream of one-off side effects (e.g. navigation) collected via
-     * [com.example.androidbasicpostsapiproject.core.ui.screen.ObserveAsEvents].
+     * [ObserveAsEvents].
      */
     val uiEffects: Flow<EF> = _uiEffects.receiveAsFlow()
 

@@ -2,6 +2,7 @@ package com.example.androidbasicpostsapiproject.domain.repository
 
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.domain.model.Post
+import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -23,14 +24,17 @@ interface PostRepository {
     fun getPostById(postId: String): Flow<NetworkResult<Post>>
 
     /**
-     * Submits a new post creation request as a cold [Flow] emitting [NetworkResult.Loading]
-     * followed by either [NetworkResult.Success] with the created [Post] or [NetworkResult.Error].
+     * Submits a new multipart post creation request as a cold [Flow] emitting
+     * [NetworkResult.Loading] followed by either [NetworkResult.Success] with the created [Post]
+     * or [NetworkResult.Error].
      *
      * @param title Title of the post to create.
      * @param content Body content of the post to create.
+     * @param image Validated binary image payload attached to the post.
      */
     fun createPost(
         title: String,
-        content: String
+        content: String,
+        image: PostImageUpload
     ): Flow<NetworkResult<Post>>
 }

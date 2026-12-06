@@ -44,6 +44,7 @@ val networkModule = module {
             .addInterceptor(get<HttpLoggingInterceptor>())
             .connectTimeout(POST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(POST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(POST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
     }
 

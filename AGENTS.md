@@ -24,7 +24,7 @@ Este documento contiene la arquitectura, tecnologías, reglas de diseño y el es
 - **Endpoints Actuales:**
   - `GET /feed/posts` -> Retorna lista de posts envuelta en `{ posts: [{ _id, title, content, imageUrl, creator: { name }, createdAt }] }`.
   - `GET /feed/post/:postId` -> Retorna el detalle de un post envuelto en `{ message, post }`.
-  - `POST /feed/post` -> Creación de post enviando `{ title, content }` y retornando `{ message, post }`.
+  - `POST /feed/post` -> Creación de post vía `multipart/form-data` enviando `title` (`text/plain`), `content` (`text/plain`) e `image` (`MultipartBody.Part` con `image/png`, `image/jpg` o `image/jpeg`), retornando `{ message, post }`.
 - **Tráfico HTTP (No seguro):** Habilitado en `AndroidManifest.xml` con `android:usesCleartextTraffic="true"` y permisos `INTERNET` / `ACCESS_NETWORK_STATE`.
 
 ---
@@ -42,6 +42,7 @@ Este documento contiene la arquitectura, tecnologías, reglas de diseño y el es
 | **Red / HTTP** | Retrofit + Converter Kotlinx Serialization | `2.11.0` |
 | **Cliente HTTP & Logs** | OkHttp Logging Interceptor | `4.12.0` |
 | **Concurrencia / Streams** | Kotlin Coroutines & Cold Flows + Channels | - |
+| **Testing de Corrutinas** | `kotlinx-coroutines-test` (`testImplementation`) | `1.10.2` |
 
 ---
 
@@ -53,58 +54,62 @@ com.example.androidbasicpostsapiproject/
 ├── core/
 │   ├── constants/
 │   │   ├── BaseConstants.kt            # Constantes transversales base (BASE_EMPTY_STRING, patrones de fecha ISO/Display)
-│   │   ├── DataConstants.kt            # Constantes de persistencia/mapeo (endpoints, DTO keys, fallbacks, POST_TIMEOUT_SECONDS)
-│   │   ├── NetworkConstants.kt         # Constantes de red (BASE_URL, JSON_MEDIA_TYPE, mensajes de error HTTP)
-│   │   └── UiConstants.kt              # Constantes de UI: dimensiones (Dp), opacidades (alpha), pesos, límites de líneas, keys de LazyColumn y resultados de navegación
+│   │   ├── DataConstants.kt            # Constantes de persistencia/mapeo (endpoints, DTO keys, multipart image part/MIME/límites, fallbacks, POST_TIMEOUT_SECONDS)
+│   │   ├── NetworkConstants.kt         # Constantes de red (BASE_URL, JSON_MEDIA_TYPE, TEXT_PLAIN_MEDIA_TYPE, mensajes de error HTTP)
+│   │   └── UiConstants.kt              # Constantes de UI: dimensiones (Dp), opacidades (alpha), pesos, límites de líneas, preview de imagen, keys de LazyColumn y resultados de navegación
 │   ├── coroutines/
 │   │   └── DispatcherProvider.kt       # Abstracción inyectable de CoroutineDispatchers (IO, Default, Main)
 │   ├── network/
 │   │   ├── NetworkResult.kt            # Tipo sellado genérico (Success<T>, Error, Loading) y GenericApiErrorResponse (@Serializable)
-│   │   └── SafeApiCall.kt              # Ejecución segura con dispatcher inyectable, parser Json (kotlinx.serialization) y rethrow de CancellationException
+│   │   └── SafeApiCall.kt              # Ejecución segura con dispatcher inyectable, parser Json (kotlinx.serialization), sanitización sin filtrar JSON crudo y rethrow de CancellationException
 │   ├── utils/
 │   │   ├── DateUtils.kt                # Utilidades transversales (formatPostDate para fechas en UI, retorna null si está vacía)
-│   │   └── ImageUrlUtils.kt            # Resolución de imageUrl relativas contra BASE_URL y preservación de URLs absolutas (resolvePostImageUrl)
+│   │   └── ImageUrlUtils.kt            # Resolución de imageUrl relativas contra BASE_URL, normalización de '\\' (Windows/Multer) y percent-encoding RFC 3986 (resolvePostImageUrl)
 │   └── ui/                             # Infraestructura y Clases Base para la Capa UI
 │       ├── screen/
 │       │   ├── BaseContainer.kt        # Scaffold global con TopAppBar temática MessageNode (flecha back opcional, Feed y Logout) e innerPadding
 │       │   ├── BaseNotificationDialog.kt # Componente genérico reutilizable para diálogos emergentes informativos/éxito con onDismiss y onConfirm
-│       │   ├── BaseScreenOverlay.kt    # Overlay reutilizable con CircularProgressIndicator, AlertDialog de error y BaseNotificationDialog
+│       │   ├── BaseScreenOverlay.kt    # Overlay reutilizable con CircularProgressIndicator, AlertDialog de error (@StringRes o dinámico) y BaseNotificationDialog
 │       │   └── ObserveAsEvents.kt      # Helper Composable que colecta Flow respetando Lifecycle.State.STARTED
 │       └── state/
 │           ├── BaseState.kt            # Interfaz BaseState y data class BaseData(isLoading, error, dialog, hasError, hasDialog)
 │           ├── BaseEvent.kt            # Interfaz BaseEvent
 │           ├── BaseEffect.kt           # Interfaz BaseEffect (one-off side effects)
-│           ├── BaseError.kt            # Modelado de errores en UI (errorTitle, errorBody, BaseErrorType)
+│           ├── BaseError.kt            # Modelado de errores en UI (errorTitle/Body y *Res, BaseErrorType) y mapper compartido NetworkResult.Error.toBaseError()
 │           ├── BaseDialog.kt           # Modelado genérico de diálogos de notificación (título, mensaje, botón aceptar, @StringRes y BaseDialogType)
 │           └── BaseViewModel.kt        # ViewModel genérico abstracto <S, E, EF> con _uiState, _uiEffects, updateState y sendEffect
 │
 ├── domain/                             # NÚCLEO INDEPENDIENTE (Sin dependencias de Android ni Retrofit)
 │   ├── model/
-│   │   └── Post.kt                     # Modelos puros de negocio: Post(id, title, content, imageUrl?, creator?, createdAt) y Creator(name)
+│   │   ├── Post.kt                     # Modelos puros de negocio: Post(id, title, content, imageUrl?, creator?, createdAt) y Creator(name)
+│   │   └── PostImage.kt                # Modelos puros para selección y subida de imagen: SelectedImageMetadata y PostImageUpload
 │   ├── repository/
+│   │   ├── ImageContentReader.kt       # CONTRATO puro para lectura en 2 fases (metadatos y bytes acotados) desde URI
 │   │   └── PostRepository.kt           # CONTRATO (Interface con Flow<NetworkResult<T>>)
 │   └── usecase/
 │       ├── GetPostsUseCase.kt          # Caso de uso: Listar posts
 │       ├── GetPostByIdUseCase.kt       # Caso de uso: Consultar detalle de post por ID
-│       └── CreatePostUseCase.kt        # Caso de uso: Crear post
+│       └── CreatePostUseCase.kt        # Caso de uso: Crear post con imagen (PostImageUpload)
 │
 ├── data/                               # IMPLEMENTACIÓN (Acceso a red y fuentes externas)
+│   ├── local/
+│   │   └── AndroidImageContentReader.kt # Implementación Android con ContentResolver (OpenableColumns, inferencia MIME, sanitización de filename y lectura acotada a 10 MB en Dispatchers.IO)
 │   ├── remote/
 │   │   ├── api/
-│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, GET feed/post/{postId}, POST feed/post)
+│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, GET feed/post/{postId}, @Multipart POST feed/post)
 │   │   ├── model/
-│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, PostDetailResponseDto, CreatorDto, PostDto, CreatePostRequest/ResponseDto)
+│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, PostDetailResponseDto, CreatorDto, PostDto, CreatePostResponseDto)
 │   │   └── datasource/
 │   │       ├── PostRemoteDataSource.kt     # Interface del origen de datos remoto
-│   │       └── PostRemoteDataSourceImpl.kt # Implementación que invoca safeApiCall con DispatcherProvider y Json inyectados
+│   │       └── PostRemoteDataSourceImpl.kt # Implementación que arma partes multipart (text/plain + MultipartBody.Part "image") e invoca safeApiCall
 │   ├── mapper/
 │   │   └── PostMapper.kt               # Extensiones: toDomain() y PostDetailResponseDto.toDomainOrNull()
 │   └── repository/
 │       └── PostRepositoryImpl.kt       # Implementa PostRepository de Domain usando DispatcherProvider inyectado
 │
 ├── di/                                 # Módulos de Inyección de Dependencias (Koin)
-│   ├── NetworkModule.kt                # DispatcherProvider, Json, HttpLoggingInterceptor (solo DEBUG), OkHttp, Retrofit, PostsApiService
-│   ├── DataModule.kt                   # PostRemoteDataSource, PostRepository
+│   ├── NetworkModule.kt                # DispatcherProvider, Json, HttpLoggingInterceptor (solo DEBUG), OkHttp (connect/read/writeTimeout), Retrofit, PostsApiService
+│   ├── DataModule.kt                   # PostRemoteDataSource, PostRepository, ImageContentReader (AndroidImageContentReader)
 │   ├── DomainModule.kt                 # GetPostsUseCase, GetPostByIdUseCase, CreatePostUseCase
 │   └── UiModule.kt                     # PostsDashboardViewModel, CreatePostViewModel y PostDetailViewModel registrados con viewModelOf
 │
@@ -114,17 +119,17 @@ com.example.androidbasicpostsapiproject/
 │   │   └── PostsNavHost.kt             # PostsNavHost con rutas tipadas (PostsDashboard, PostDetail(postId) y dialog<CreatePost>) y resultados vía SavedStateHandle (sin ViewModels)
 │   ├── create/
 │   │   ├── screen/
-│   │   │   └── CreatePostScreen.kt     # CreatePostRoot (Stateful) y CreatePostScreen (Stateless modal con ImagePickerSection) + Previews Light/Dark
+│   │   │   └── CreatePostScreen.kt     # CreatePostRoot (PickVisualMedia Photo Picker) y CreatePostScreen (modal con validación inline, ImagePickerSection y preview Coil 3) + 4 Previews
 │   │   └── state/
-│   │       ├── CreatePostViewModel.kt  # Inyecta CreatePostUseCase, cancela submitJob solapados y expone BaseDialog de éxito
-│   │       ├── CreatePostState.kt      # CreatePostState(baseData, title, content, isSubmitEnabled) : BaseState
-│   │       ├── CreatePostEvent.kt      # OnTitleChange, OnContentChange, SelectImageClick, SubmitPost, DismissError, DismissDialog, ConfirmSuccessDialog, CancelClick : BaseEvent
-│   │       └── CreatePostEffect.kt     # NavigateBack, NavigateBackWithSuccess : BaseEffect
+│   │       ├── CreatePostViewModel.kt  # Inyecta CreatePostUseCase e ImageContentReader; cancela imageMetadataJob (last-one-wins), protege submitJob (drop-while-active), usa toBaseError()
+│   │       ├── CreatePostState.kt      # CreatePostState(baseData, title, content, selectedImage*, imageErrorRes, isReadingImageMetadata, validaciones >= 5 chars e isSubmitEnabled) : BaseState
+│   │       ├── CreatePostEvent.kt      # OnTitleChange, OnContentChange, SelectImageClick, OnImageSelected, SubmitPost, DismissError, DismissDialog, ConfirmSuccessDialog, CancelClick : BaseEvent
+│   │       └── CreatePostEffect.kt     # LaunchImagePicker, NavigateBack, NavigateBackWithSuccess : BaseEffect
 │   ├── detail/
 │   │   ├── screen/
 │   │   │   └── PostDetailScreen.kt     # PostDetailRoot (Stateful) y PostDetailScreen (Stateless con Coil 3 + estado de error persistente) + Previews Light/Dark/NoImage/Error
 │   │   └── state/
-│   │       ├── PostDetailViewModel.kt  # Lee postId vía SavedStateHandle.toRoute<PostDetail>(), inyecta GetPostByIdUseCase y cancela fetchPostJob solapados
+│   │       ├── PostDetailViewModel.kt  # Lee postId vía SavedStateHandle.toRoute<PostDetail>(), inyecta GetPostByIdUseCase, cancela fetchPostJob y usa toBaseError()
 │   │       ├── PostDetailState.kt      # PostDetailState(baseData, post, hasLoadError) : BaseState
 │   │       ├── PostDetailEvent.kt      # LoadPost, RetryClick, DismissError, NavigateBackClick : BaseEvent
 │   │       └── PostDetailEffect.kt     # NavigateBack : BaseEffect
@@ -132,13 +137,16 @@ com.example.androidbasicpostsapiproject/
 │       ├── screen/
 │       │   └── PostsDashboardScreen.kt # PostsDashboardRoot (Stateful con soporte shouldRefreshPosts) y PostsDashboardScreen (Stateless) + Previews (Light, Dark, Empty)
 │       └── state/
-│           ├── PostsDashboardViewModel.kt # Inyecta GetPostsUseCase, hereda de BaseViewModel, cancela fetchPostsJob solapados
+│           ├── PostsDashboardViewModel.kt # Inyecta GetPostsUseCase, hereda de BaseViewModel, cancela fetchPostsJob solapados y usa toBaseError()
 │           ├── PostsDashboardState.kt     # PostsDashboardState(baseData, posts, statusText) : BaseState
 │           ├── PostsDashboardEvent.kt     # LoadPosts, DismissError, OnStatusChange, acciones de post : BaseEvent
 │           └── PostsDashboardEffect.kt    # Efectos de navegación y avisos : BaseEffect
 │
 ├── MainActivity.kt                     # Activity principal con enableEdgeToEdge(), PostsApp (Slot API, back arrow en PostDetail y Feed popBackStack) y PostsNavHost
 └── PostsApplication.kt                 # Application Class: inicializa Koin (androidLogger solo en BuildConfig.DEBUG) con los 4 módulos
+
+src/test/.../testing/
+└── MainDispatcherRule.kt               # Regla JUnit 4 oficial que sustituye Dispatchers.Main por UnconfinedTestDispatcher en pruebas unitarias de ViewModels
 ```
 
 ---
@@ -293,16 +301,21 @@ com.example.androidbasicpostsapiproject/
   - Capa `data`/`domain`/`di`: `PostDetailResponseDto`, `PostsApiService.getPostById`, `PostRemoteDataSource(Impl).getPostById`, `PostDetailResponseDto.toDomainOrNull()`, `PostRepository(Impl).getPostById` (con validaciones de `postId` en blanco y `post == null`), `GetPostByIdUseCase` y registro Koin en `DomainModule` / `UiModule`.
   - Capa `ui`: ruta tipada `@Serializable data class PostDetail(val postId: String)` y conexión del botón `VIEW` en `PostsNavHost.kt`; `PostDetailState`, `PostDetailEvent`, `PostDetailEffect`, `PostDetailViewModel` (lectura vía `SavedStateHandle.toRoute<PostDetail>()`) y `PostDetailScreen` (layout centrado MessageNode con `SubcomposeAsyncImage`, recuperación inline de error y 4 `@Preview` privadas con `LocalAsyncImagePreviewHandler`).
   - Pruebas unitarias agregadas: `ImageUrlUtilsTest`, `PostMapperTest` y `PostRepositoryImplTest`.
+- [x] **Subida de Imágenes Multipart (`POST /feed/post`), Photo Picker, Preview Coil 3 y Unificación de Errores/Testing:**
+  - Contrato de dominio puro (`PostImage.kt`: `SelectedImageMetadata`, `PostImageUpload`; `ImageContentReader.kt`) e implementación Android (`AndroidImageContentReader.kt`) con lectura en 2 fases vía `ContentResolver` en `Dispatchers.IO`, resolución/inferencia de MIME (`image/png`, `image/jpg`, `image/jpeg`), sanitización de nombre de archivo y lectura acotada por bloques (máx. 10 MB).
+  - Migración de `POST /feed/post` a `@Multipart` en `PostsApiService.kt` y `PostRemoteDataSourceImpl.kt` (`title`/`content` como `text/plain` + `MultipartBody.Part.createFormData("image", ...)`), eliminación de `CreatePostRequestDto`, registro Koin de `ImageContentReader` en `DataModule.kt` y agregado de `writeTimeout` en `NetworkModule.kt`.
+  - Integración del Android Photo Picker (`PickVisualMedia(ImageOnly)`) en `CreatePostScreen.kt` + backport pasivo `ModuleDependencies` en `AndroidManifest.xml`, validación en tiempo real de título/contenido (≥ 5 caracteres `trim()`), preview Coil 3 (`SubcomposeAsyncImage` + `LocalAsyncImagePreviewHandler` en 4 `@Preview` privadas) y protección *drop-while-active* en `submitJob` + *last-one-wins* en `imageMetadataJob` en `CreatePostViewModel.kt`.
+  - Hardening de `ImageUrlUtils.kt` (normalización de `\` de Multer en Windows y percent-encoding RFC 3986 sin doble codificación).
+  - Unificación de mapeo de errores HTTP en `SafeApiCall.kt` y `NetworkResult.Error.toBaseError()` (`BaseError.kt` con soporte `@StringRes`) adoptado en `CreatePostViewModel`, `PostsDashboardViewModel` y `PostDetailViewModel` para evitar filtrar JSON crudo en diálogos de error.
+  - Adopción oficial de `kotlinx-coroutines-test` (`1.10.2`) + `MainDispatcherRule` en pruebas unitarias (`BaseErrorMapperTest`, `AndroidImageContentReaderUtilsTest`, `CreatePostStateTest`, `CreatePostViewModelTest`, actualización de `ImageUrlUtilsTest` y `PostRepositoryImplTest`).
 
 ---
 
 ## 7. Próximos Pasos Sugeridos (Para el siguiente Chat)
 1. **Flujo de Edición de Post (`PUT /feed/post/:postId`):**
-   - Extender el formulario de post o crear componentes reutilizables para edición.
+   - Extender el formulario de post o crear componentes reutilizables para edición (incluyendo actualización opcional de imagen multipart).
    - Conectar `EditPostClick` desde `PostsDashboardScreen`.
 2. **Integración de Eliminación de Post:**
    - Definir endpoint `DELETE /feed/post/{postId}` en `PostsApiService` y `DeletePostUseCase`.
-3. **Subida de Imágenes en Create/Edit Post:**
-   - Conectar `ImagePickerSection` al Photo Picker de Android y envío `multipart/form-data` al backend Node.js.
-4. **Cobertura de Pruebas Unitarias Restante (Pendiente Bloque B.5):**
-   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `PostsDashboardViewModel`, `CreatePostViewModel` y `PostDetailViewModel` aprovechando `DispatcherProvider` inyectado.
+3. **Cobertura de Pruebas Unitarias Restante:**
+   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `PostsDashboardViewModel` y `PostDetailViewModel` utilizando `MainDispatcherRule` y `kotlinx-coroutines-test`.

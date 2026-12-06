@@ -1,14 +1,24 @@
 package com.example.androidbasicpostsapiproject.ui.create.screen
 
+import android.content.res.Configuration
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,14 +36,24 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ColorImage
+import coil3.annotation.ExperimentalCoilApi
+import coil3.compose.AsyncImagePreviewHandler
+import coil3.compose.LocalAsyncImagePreviewHandler
+import coil3.compose.SubcomposeAsyncImage
 import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.ALPHA_DISABLED_CONTAINER
 import com.example.androidbasicpostsapiproject.core.constants.ALPHA_DISABLED_CONTENT
@@ -40,8 +61,11 @@ import com.example.androidbasicpostsapiproject.core.constants.ALPHA_PLACEHOLDER
 import com.example.androidbasicpostsapiproject.core.constants.BORDER_WIDTH_THIN
 import com.example.androidbasicpostsapiproject.core.constants.CORNER_RADIUS_EXTRA_SMALL
 import com.example.androidbasicpostsapiproject.core.constants.CORNER_RADIUS_SMALL
+import com.example.androidbasicpostsapiproject.core.constants.CREATE_POST_IMAGE_PREVIEW_HEIGHT
 import com.example.androidbasicpostsapiproject.core.constants.DIVIDER_THICKNESS_MEDIUM
 import com.example.androidbasicpostsapiproject.core.constants.ELEVATION_LARGE
+import com.example.androidbasicpostsapiproject.core.constants.INLINE_LOADING_INDICATOR_SIZE
+import com.example.androidbasicpostsapiproject.core.constants.INLINE_LOADING_STROKE_WIDTH
 import com.example.androidbasicpostsapiproject.core.constants.POST_CONTENT_INPUT_HEIGHT
 import com.example.androidbasicpostsapiproject.core.constants.POST_CONTENT_MAX_LINES
 import com.example.androidbasicpostsapiproject.core.constants.POST_CONTENT_MIN_LINES
@@ -66,11 +90,12 @@ import org.koin.androidx.compose.koinViewModel
 /**
  * Stateful entry point for the Create Post overlay modal.
  *
- * Obtains [CreatePostViewModel] via Koin, collects its state with lifecycle awareness, observes
- * navigation effects through [ObserveAsEvents], and delegates UI presentation to the stateless
- * [CreatePostScreen].
+ * Obtains [CreatePostViewModel] via Koin, registers the Android Photo Picker launcher
+ * ([ActivityResultContracts.PickVisualMedia]), collects state with lifecycle awareness, observes
+ * one-off [CreatePostEffect] events through [ObserveAsEvents], and delegates rendering to the
+ * stateless [CreatePostScreen].
  *
- * @param viewModel Feature ViewModel handling the creation post state and use case execution.
+ * @param viewModel Feature ViewModel handling post creation state, image validation, and upload.
  * @param onNavigateBack Callback invoked when creation is cancelled.
  * @param onNavigateBackWithSuccess Callback invoked when creation completes successfully.
  */
@@ -82,10 +107,28 @@ fun CreatePostRoot(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onAction(
+                event = CreatePostEvent.OnImageSelected(
+                    uriString = uri.toString()
+                )
+            )
+        }
+    }
+
     ObserveAsEvents(
         flow = viewModel.uiEffects
     ) { effect ->
         when (effect) {
+            CreatePostEffect.LaunchImagePicker -> pickImageLauncher.launch(
+                input = PickVisualMediaRequest(
+                    mediaType = ActivityResultContracts.PickVisualMedia.ImageOnly
+                )
+            )
+
             CreatePostEffect.NavigateBack -> onNavigateBack()
             CreatePostEffect.NavigateBackWithSuccess -> onNavigateBackWithSuccess()
         }
@@ -105,13 +148,14 @@ fun CreatePostRoot(
  *
  * Visual specification aligned with the React MessageNode reference:
  * - A purple bold header "New Post" with a bottom divider line.
- * - Upper-case labeled input fields ("TITLE", "IMAGE", "CONTENT") with crisp borders.
+ * - Upper-case labeled input fields ("TITLE", "IMAGE", "CONTENT") with real-time validation
+ *   feedback and Coil 3 image preview.
  * - Bottom action buttons: Red text button "CANCEL" and solid purple button "ACCEPT".
  *
  * Enclosed within [BaseScreenOverlay] to provide loading indicators, error dialogs, and generic
  * notification dialogs.
  *
- * @param uiState Current immutable UI state representing form inputs and base status.
+ * @param uiState Current immutable UI state representing form inputs, image selection, and base status.
  * @param onAction Callback for propagating user events to the ViewModel.
  * @param modifier [Modifier] applied to the card dialog container.
  */
@@ -196,6 +240,7 @@ fun CreatePostScreen(
                             onAction(CreatePostEvent.OnTitleChange(title = newTitle))
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = !uiState.baseData.isLoading,
                         placeholder = {
                             Text(
                                 text = stringResource(id = R.string.create_post_title_placeholder),
@@ -205,6 +250,18 @@ fun CreatePostScreen(
                                 )
                             )
                         },
+                        supportingText = if (uiState.showTitleLengthError) {
+                            {
+                                Text(
+                                    text = stringResource(id = R.string.create_post_title_min_length_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        isError = uiState.showTitleLengthError,
                         singleLine = true,
                         shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -218,6 +275,11 @@ fun CreatePostScreen(
                     Spacer(modifier = Modifier.height(height = SPACING_DEFAULT))
 
                     ImagePickerSection(
+                        selectedImageUri = uiState.selectedImageUri,
+                        selectedImageName = uiState.selectedImageName,
+                        imageErrorRes = uiState.imageErrorRes,
+                        isLoading = uiState.baseData.isLoading,
+                        isReadingMetadata = uiState.isReadingImageMetadata,
                         onSelectImageClick = {
                             onAction(CreatePostEvent.SelectImageClick)
                         }
@@ -242,7 +304,8 @@ fun CreatePostScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(height = POST_CONTENT_INPUT_HEIGHT),
+                            .heightIn(min = POST_CONTENT_INPUT_HEIGHT),
+                        enabled = !uiState.baseData.isLoading,
                         placeholder = {
                             Text(
                                 text = stringResource(id = R.string.create_post_content_placeholder),
@@ -252,6 +315,18 @@ fun CreatePostScreen(
                                 )
                             )
                         },
+                        supportingText = if (uiState.showContentLengthError) {
+                            {
+                                Text(
+                                    text = stringResource(id = R.string.create_post_content_min_length_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        isError = uiState.showContentLengthError,
                         minLines = POST_CONTENT_MIN_LINES,
                         maxLines = POST_CONTENT_MAX_LINES,
                         shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
@@ -273,7 +348,8 @@ fun CreatePostScreen(
                         TextButton(
                             onClick = {
                                 onAction(CreatePostEvent.CancelClick)
-                            }
+                            },
+                            enabled = !uiState.baseData.isLoading
                         ) {
                             Text(
                                 text = stringResource(id = R.string.btn_create_post_cancel),
@@ -315,10 +391,20 @@ fun CreatePostScreen(
 
 @Composable
 private fun ImagePickerSection(
+    selectedImageUri: String?,
+    selectedImageName: String?,
+    @StringRes imageErrorRes: Int?,
+    isLoading: Boolean,
+    isReadingMetadata: Boolean,
     onSelectImageClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // TODO: Connect Photo Picker (PickVisualMedia) and upload image multipart data once the Node.js server supports receiving images
+    val borderColor = if (imageErrorRes != null) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(id = R.string.create_post_image_label),
@@ -335,7 +421,7 @@ private fun ImagePickerSection(
                 .fillMaxWidth()
                 .border(
                     width = BORDER_WIDTH_THIN,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = borderColor,
                     shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL)
                 )
                 .padding(
@@ -346,6 +432,7 @@ private fun ImagePickerSection(
         ) {
             OutlinedButton(
                 onClick = onSelectImageClick,
+                enabled = !isLoading && !isReadingMetadata,
                 shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
                 border = BorderStroke(
                     width = BORDER_WIDTH_THIN,
@@ -361,52 +448,174 @@ private fun ImagePickerSection(
 
             Spacer(modifier = Modifier.width(width = SPACING_MEDIUM))
 
+            if (isReadingMetadata) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(size = INLINE_LOADING_INDICATOR_SIZE),
+                    strokeWidth = INLINE_LOADING_STROKE_WIDTH
+                )
+            } else {
+                Text(
+                    text = selectedImageName ?: stringResource(id = R.string.create_post_image_placeholder),
+                    modifier = Modifier.weight(weight = WEIGHT_FILL),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selectedImageName != null) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = ALPHA_PLACEHOLDER
+                        )
+                    },
+                    maxLines = SINGLE_LINE_MAX,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (imageErrorRes != null) {
+            Spacer(modifier = Modifier.height(height = SPACING_EXTRA_SMALL))
+
             Text(
-                text = stringResource(id = R.string.create_post_image_placeholder),
-                modifier = Modifier.weight(weight = WEIGHT_FILL),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = ALPHA_PLACEHOLDER
-                ),
-                maxLines = SINGLE_LINE_MAX,
-                overflow = TextOverflow.Ellipsis
+                text = stringResource(id = imageErrorRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        } else if (selectedImageUri == null) {
+            Spacer(modifier = Modifier.height(height = SPACING_EXTRA_SMALL))
+
+            Text(
+                text = stringResource(id = R.string.create_post_image_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        Spacer(modifier = Modifier.height(height = SPACING_EXTRA_SMALL))
+        if (selectedImageUri != null) {
+            Spacer(modifier = Modifier.height(height = SPACING_COMPACT))
 
-        Text(
-            text = stringResource(id = R.string.create_post_image_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+            SubcomposeAsyncImage(
+                model = selectedImageUri,
+                contentDescription = stringResource(id = R.string.create_post_image_preview_cd),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height = CREATE_POST_IMAGE_PREVIEW_HEIGHT)
+                    .clip(
+                        shape = RoundedCornerShape(size = CORNER_RADIUS_SMALL)
+                    )
+                    .border(
+                        width = BORDER_WIDTH_THIN,
+                        color = MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(size = CORNER_RADIUS_SMALL)
+                    ),
+                contentScale = ContentScale.Crop,
+                loading = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(color = MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                },
+                error = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(color = MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(all = SPACING_DEFAULT),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.create_post_image_preview_error),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            )
+        }
     }
 }
 
-@Preview(name = "Create Post Modal - Light", showBackground = true)
+@OptIn(ExperimentalCoilApi::class)
+@Composable
+private fun CreatePostPreviewContainer(
+    darkTheme: Boolean,
+    uiState: CreatePostState
+) {
+    AndroidBasicPostsAPIProjectTheme(darkTheme = darkTheme) {
+        val previewColor = MaterialTheme.colorScheme.surfaceVariant.toArgb()
+        val previewHandler = AsyncImagePreviewHandler {
+            ColorImage(color = previewColor)
+        }
+
+        CompositionLocalProvider(
+            value = LocalAsyncImagePreviewHandler provides previewHandler
+        ) {
+            CreatePostScreen(
+                uiState = uiState,
+                onAction = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Create Post Modal - Base Light", showBackground = true)
 @Composable
 private fun CreatePostPreview() {
-    AndroidBasicPostsAPIProjectTheme(darkTheme = false) {
-        CreatePostScreen(
-            uiState = CreatePostState(
-                title = "Exploring Jetpack Compose",
-                content = "Clean Architecture with MVI and Type-Safe navigation in Android."
-            ),
-            onAction = {}
+    CreatePostPreviewContainer(
+        darkTheme = false,
+        uiState = CreatePostState(
+            title = "Exploring Jetpack Compose",
+            content = "Clean Architecture with MVI and Type-Safe navigation in Android."
         )
-    }
+    )
 }
 
-@Preview(name = "Create Post Modal - Dark", showBackground = true)
+@Preview(name = "Create Post Modal - With Image Light", showBackground = true)
+@Composable
+private fun CreatePostWithImagePreview() {
+    CreatePostPreviewContainer(
+        darkTheme = false,
+        uiState = CreatePostState(
+            title = "Exploring Jetpack Compose",
+            content = "Clean Architecture with MVI and Type-Safe navigation in Android.",
+            selectedImageUri = "content://media/picker/0/com.android.providers.media.photopicker/media/1000001",
+            selectedImageName = "astronaut_toy.png",
+            selectedImageMimeType = "image/png"
+        )
+    )
+}
+
+@Preview(
+    name = "Create Post Modal - With Image Dark",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
 @Composable
 private fun CreatePostDarkPreview() {
-    AndroidBasicPostsAPIProjectTheme(darkTheme = true) {
-        CreatePostScreen(
-            uiState = CreatePostState(
-                title = "Exploring Jetpack Compose",
-                content = "Clean Architecture with MVI and Type-Safe navigation in Android."
-            ),
-            onAction = {}
+    CreatePostPreviewContainer(
+        darkTheme = true,
+        uiState = CreatePostState(
+            title = "Exploring Jetpack Compose",
+            content = "Clean Architecture with MVI and Type-Safe navigation in Android.",
+            selectedImageUri = "content://media/picker/0/com.android.providers.media.photopicker/media/1000001",
+            selectedImageName = "astronaut_toy.png",
+            selectedImageMimeType = "image/png"
         )
-    }
+    )
+}
+
+@Preview(name = "Create Post Modal - Format Error", showBackground = true)
+@Composable
+private fun CreatePostFormatErrorPreview() {
+    CreatePostPreviewContainer(
+        darkTheme = false,
+        uiState = CreatePostState(
+            title = "Hi",
+            content = "Body",
+            imageErrorRes = R.string.create_post_image_unsupported_format
+        )
+    )
 }

@@ -14,12 +14,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class CreatePostRequestDto(
-    @SerialName(value = POST_TITLE_DTO) val title: String,
-    @SerialName(value = POST_CONTENT_DTO) val content: String
-)
-
-@Serializable
 data class CreatePostResponseDto(
     @SerialName(value = POST_RESPONSE_MESSAGE_DTO) val message: String? = null,
     @SerialName(value = POST_RESPONSE_DATA_DTO) val post: PostDto? = null

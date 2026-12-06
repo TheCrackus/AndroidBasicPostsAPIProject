@@ -15,6 +15,9 @@ sealed interface CreatePostEvent : BaseEvent {
     /** Triggered when the user taps the image picker button to choose a post image. */
     data object SelectImageClick : CreatePostEvent
 
+    /** Triggered when the Android Photo Picker returns a selected media URI. */
+    data class OnImageSelected(val uriString: String) : CreatePostEvent
+
     /** Triggered when the user taps the submit / accept button to publish the post. */
     data object SubmitPost : CreatePostEvent
 

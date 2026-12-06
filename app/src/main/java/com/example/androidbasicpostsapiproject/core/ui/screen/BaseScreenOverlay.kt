@@ -50,18 +50,24 @@ fun BaseScreenOverlay(
         }
 
         baseData.error?.let { error ->
+            val resolvedTitle = error.errorTitleRes?.let { stringResource(id = it) }
+                ?: error.errorTitle.ifEmpty {
+                    stringResource(id = R.string.default_error_title)
+                }
+
+            val resolvedBody = error.errorBodyRes?.let { stringResource(id = it) }
+                ?: error.errorBody
+
             AlertDialog(
                 onDismissRequest = onErrorDismiss,
                 title = {
                     Text(
-                        text = error.errorTitle.ifEmpty {
-                            stringResource(id = R.string.default_error_title)
-                        }
+                        text = resolvedTitle
                     )
                 },
                 text = {
                     Text(
-                        text = error.errorBody
+                        text = resolvedBody
                     )
                 },
                 confirmButton = {

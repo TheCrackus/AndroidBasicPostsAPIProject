@@ -6,8 +6,8 @@ import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.mapper.toDomain
 import com.example.androidbasicpostsapiproject.data.mapper.toDomainOrNull
 import com.example.androidbasicpostsapiproject.data.remote.datasource.PostRemoteDataSource
-import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostRequestDto
 import com.example.androidbasicpostsapiproject.domain.model.Post
+import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import com.example.androidbasicpostsapiproject.domain.repository.PostRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -86,16 +86,18 @@ class PostRepositoryImpl(
 
     override fun createPost(
         title: String,
-        content: String
+        content: String,
+        image: PostImageUpload
     ): Flow<NetworkResult<Post>> = flow {
         emit(value = NetworkResult.Loading)
 
-        val request = CreatePostRequestDto(
-            title = title,
-            content = content
-        )
-
-        when (val result = remoteDataSource.createPost(request = request)) {
+        when (
+            val result = remoteDataSource.createPost(
+                title = title,
+                content = content,
+                image = image
+            )
+        ) {
             is NetworkResult.Success -> emit(
                 value = NetworkResult.Success(
                     data = result.data.toDomain()

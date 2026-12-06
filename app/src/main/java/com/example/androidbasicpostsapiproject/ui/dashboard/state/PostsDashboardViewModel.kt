@@ -3,8 +3,8 @@ package com.example.androidbasicpostsapiproject.ui.dashboard.state
 import androidx.lifecycle.viewModelScope
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseData
-import com.example.androidbasicpostsapiproject.core.ui.state.BaseError
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseViewModel
+import com.example.androidbasicpostsapiproject.core.ui.state.toBaseError
 import com.example.androidbasicpostsapiproject.domain.usecase.GetPostsUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -12,8 +12,9 @@ import kotlinx.coroutines.launch
 /**
  * ViewModel for the posts dashboard screen following the [BaseViewModel] UDF/MVI contract.
  *
- * Automatically triggers [PostsDashboardEvent.LoadPosts] on initialization and cancels any
- * in-flight fetch job before starting a new reload so overlapping network requests cannot race.
+ * Automatically triggers [PostsDashboardEvent.LoadPosts] on initialization, cancels any in-flight
+ * [fetchPostsJob] before starting a new reload (*last-one-wins* for idempotent reads), and maps
+ * network failures via [toBaseError] so raw JSON payloads never leak into error dialogs.
  *
  * @param getPostsUseCase Domain use case used to stream posts from the repository.
  */
@@ -85,10 +86,7 @@ class PostsDashboardViewModel(
                         updateState {
                             copy(
                                 baseData = BaseData(
-                                    error = BaseError(
-                                        errorTitle = result.errorTitle.orEmpty(),
-                                        errorBody = result.errorBody.orEmpty()
-                                    )
+                                    error = result.toBaseError()
                                 )
                             )
                         }

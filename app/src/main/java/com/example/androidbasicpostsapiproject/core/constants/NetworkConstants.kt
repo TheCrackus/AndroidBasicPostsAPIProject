@@ -17,3 +17,5 @@ const val NO_IDENTIFIED_ERROR_MESSAGE = "Excepción no identificada"
 const val BASE_URL = "http://10.0.2.2:8080/"
 
 const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
+
+const val TEXT_PLAIN_MEDIA_TYPE = "text/plain"

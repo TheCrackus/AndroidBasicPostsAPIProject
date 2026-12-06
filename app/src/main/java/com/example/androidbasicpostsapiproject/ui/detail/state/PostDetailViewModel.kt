@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseData
-import com.example.androidbasicpostsapiproject.core.ui.state.BaseError
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseViewModel
+import com.example.androidbasicpostsapiproject.core.ui.state.toBaseError
 import com.example.androidbasicpostsapiproject.domain.usecase.GetPostByIdUseCase
 import com.example.androidbasicpostsapiproject.ui.navigation.PostDetail
 import kotlinx.coroutines.Job
@@ -17,8 +17,9 @@ import kotlinx.coroutines.launch
  *
  * Extracts the target `postId` directly from [SavedStateHandle] via Navigation Compose's
  * type-safe [toRoute] API so the argument survives configuration changes and process death.
- * Automatically dispatches [PostDetailEvent.LoadPost] on initialization and cancels any
- * in-flight request before starting a retry to avoid overlapping emissions.
+ * Automatically dispatches [PostDetailEvent.LoadPost] on initialization, cancels any in-flight
+ * [fetchPostJob] before starting a retry (*last-one-wins* for idempotent reads), and maps network
+ * failures via [toBaseError] so raw JSON payloads never leak into error dialogs.
  *
  * @param savedStateHandle Navigation back stack [SavedStateHandle] holding the [PostDetail] route.
  * @param getPostByIdUseCase Domain use case retrieving the post detail stream.
@@ -88,10 +89,7 @@ class PostDetailViewModel(
                         updateState {
                             copy(
                                 baseData = BaseData(
-                                    error = BaseError(
-                                        errorTitle = result.errorTitle.orEmpty(),
-                                        errorBody = result.errorBody.orEmpty()
-                                    )
+                                    error = result.toBaseError()
                                 ),
                                 hasLoadError = true
                             )

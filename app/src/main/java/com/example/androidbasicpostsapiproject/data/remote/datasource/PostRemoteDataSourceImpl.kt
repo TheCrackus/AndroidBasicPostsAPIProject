@@ -1,15 +1,28 @@
 package com.example.androidbasicpostsapiproject.data.remote.datasource
 
+import com.example.androidbasicpostsapiproject.core.constants.POST_IMAGE_PART_NAME
+import com.example.androidbasicpostsapiproject.core.constants.TEXT_PLAIN_MEDIA_TYPE
 import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvider
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.network.safeApiCall
 import com.example.androidbasicpostsapiproject.data.remote.api.PostsApiService
-import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
+import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
+/**
+ * Default [PostRemoteDataSource] implementation delegating HTTP execution to [PostsApiService]
+ * through [safeApiCall] on [DispatcherProvider.io].
+ *
+ * For post creation, builds `text/plain` parts for `title`/`content` (populated into `req.body` by
+ * Multer) and a binary [MultipartBody.Part] with field name [POST_IMAGE_PART_NAME] (`"image"`),
+ * sanitized `filename` (`file.originalname`), and validated MIME type (`file.mimetype`).
+ */
 class PostRemoteDataSourceImpl(
     private val apiService: PostsApiService,
     private val dispatchers: DispatcherProvider,
@@ -37,13 +50,31 @@ class PostRemoteDataSourceImpl(
     }
 
     override suspend fun createPost(
-        request: CreatePostRequestDto
+        title: String,
+        content: String,
+        image: PostImageUpload
     ): NetworkResult<CreatePostResponseDto> {
+        val textMediaType = TEXT_PLAIN_MEDIA_TYPE.toMediaType()
+        val titleRequestBody = title.toRequestBody(contentType = textMediaType)
+        val contentRequestBody = content.toRequestBody(contentType = textMediaType)
+        val imageRequestBody = image.bytes.toRequestBody(
+            contentType = image.mimeType.toMediaType()
+        )
+        val imagePart = MultipartBody.Part.createFormData(
+            name = POST_IMAGE_PART_NAME,
+            filename = image.fileName,
+            body = imageRequestBody
+        )
+
         return safeApiCall(
             dispatcher = dispatchers.io,
             json = json
         ) {
-            apiService.createPost(request = request)
+            apiService.createPost(
+                title = titleRequestBody,
+                content = contentRequestBody,
+                image = imagePart
+            )
         }
     }
 }
