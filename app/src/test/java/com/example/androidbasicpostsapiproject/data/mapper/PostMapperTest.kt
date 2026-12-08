@@ -5,6 +5,7 @@ import com.example.androidbasicpostsapiproject.core.constants.DEFAULT_POST_TITLE
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatorDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -66,5 +67,44 @@ class PostMapperTest {
         assertNull(domainPost.imageUrl)
         assertNull(domainPost.creator)
         assertEquals("", domainPost.createdAt)
+    }
+
+    @Test
+    fun `UpdatePostResponseDto toDomain returns mapped post when post is present`() {
+        val response = UpdatePostResponseDto(
+            message = "Post updated!",
+            post = PostDto(
+                _id = "67490a1b2c3d4e5f6a7b8c9d",
+                title = "Updated Title",
+                content = "Updated content body",
+                imageUrl = "images/2026-12-06T02:05:57.263Z-22.jpg",
+                creator = CreatorDto(name = "Edgar CF"),
+                createdAt = "2026-12-06T02:05:57.263Z"
+            )
+        )
+
+        val domainPost = response.toDomain()
+
+        assertEquals("67490a1b2c3d4e5f6a7b8c9d", domainPost.id)
+        assertEquals("Updated Title", domainPost.title)
+        assertEquals("Updated content body", domainPost.content)
+        assertEquals("images/2026-12-06T02:05:57.263Z-22.jpg", domainPost.imageUrl)
+        assertEquals("Edgar CF", domainPost.creator?.name)
+    }
+
+    @Test
+    fun `UpdatePostResponseDto toDomain returns default placeholder when post is absent`() {
+        val response = UpdatePostResponseDto(
+            message = "Post updated!",
+            post = null
+        )
+
+        val domainPost = response.toDomain()
+
+        assertEquals("", domainPost.id)
+        assertEquals(DEFAULT_POST_TITLE, domainPost.title)
+        assertEquals(DEFAULT_POST_CONTENT, domainPost.content)
+        assertNull(domainPost.imageUrl)
+        assertNull(domainPost.creator)
     }
 }

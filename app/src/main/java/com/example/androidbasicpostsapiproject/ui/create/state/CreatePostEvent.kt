@@ -27,9 +27,12 @@ sealed interface CreatePostEvent : BaseEvent {
     /** Triggered when the user dismisses the notification dialog overlay. */
     data object DismissDialog : CreatePostEvent
 
-    /** Triggered when the user taps Accept on the post creation success dialog. */
+    /** Triggered when the user taps Accept on the post creation/update success dialog. */
     data object ConfirmSuccessDialog : CreatePostEvent
 
-    /** Triggered when the user taps the cancel button to abandon creation. */
+    /** Triggered when the user retries loading the existing post in edit mode after a failure. */
+    data object RetryLoadPost : CreatePostEvent
+
+    /** Triggered when the user taps the cancel button to abandon creation or editing. */
     data object CancelClick : CreatePostEvent
 }

@@ -88,16 +88,18 @@ import com.example.androidbasicpostsapiproject.ui.theme.AndroidBasicPostsAPIProj
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * Stateful entry point for the Create Post overlay modal.
+ * Stateful entry point for the Create / Edit Post overlay modal.
  *
  * Obtains [CreatePostViewModel] via Koin, registers the Android Photo Picker launcher
  * ([ActivityResultContracts.PickVisualMedia]), collects state with lifecycle awareness, observes
  * one-off [CreatePostEffect] events through [ObserveAsEvents], and delegates rendering to the
  * stateless [CreatePostScreen].
  *
- * @param viewModel Feature ViewModel handling post creation state, image validation, and upload.
- * @param onNavigateBack Callback invoked when creation is cancelled.
- * @param onNavigateBackWithSuccess Callback invoked when creation completes successfully.
+ * @param viewModel Feature ViewModel handling post creation/editing state, image validation, and
+ * multipart uploads.
+ * @param onNavigateBack Callback invoked when creation/editing is cancelled or closed with no
+ * changes.
+ * @param onNavigateBackWithSuccess Callback invoked when creation or update completes successfully.
  */
 @Composable
 fun CreatePostRoot(
@@ -141,21 +143,25 @@ fun CreatePostRoot(
 }
 
 /**
- * Stateless presentation composable for the Create Post modal dialog overlay.
+ * Stateless presentation composable for the Create / Edit Post modal dialog overlay.
  *
  * Rendered inside a Navigation Compose `dialog` destination so the underlying feed remains
  * visible and darkened.
  *
  * Visual specification aligned with the React MessageNode reference:
- * - A purple bold header "New Post" with a bottom divider line.
+ * - A purple bold header ("New Post" or "Edit Post") with a bottom divider line.
  * - Upper-case labeled input fields ("TITLE", "IMAGE", "CONTENT") with real-time validation
- *   feedback and Coil 3 image preview.
- * - Bottom action buttons: Red text button "CANCEL" and solid purple button "ACCEPT".
+ *   feedback and Coil 3 image preview (supporting both remote existing images and local picker
+ *   URIs).
+ * - Inline recoverable error view with Retry / Cancel when preloading an existing post fails in
+ *   edit mode.
+ * - Bottom action buttons: Red text button "CANCEL" and solid purple button ("ACCEPT" or "UPDATE").
  *
  * Enclosed within [BaseScreenOverlay] to provide loading indicators, error dialogs, and generic
  * notification dialogs.
  *
- * @param uiState Current immutable UI state representing form inputs, image selection, and base status.
+ * @param uiState Current immutable UI state representing form inputs, image selection, edit mode
+ * metadata, and base status.
  * @param onAction Callback for propagating user events to the ViewModel.
  * @param modifier [Modifier] applied to the card dialog container.
  */
@@ -165,6 +171,20 @@ fun CreatePostScreen(
     onAction: (CreatePostEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val headerTitleRes = if (uiState.isEditMode) {
+        R.string.edit_post_title
+    } else {
+        R.string.create_post_title
+    }
+
+    val submitButtonTextRes = if (uiState.isEditMode) {
+        R.string.btn_edit_post_submit
+    } else {
+        R.string.btn_create_post_submit
+    }
+
+    val isBusy = uiState.baseData.isLoading || uiState.isLoadingInitialPost
+
     BaseScreenOverlay(
         baseData = uiState.baseData,
         onErrorDismiss = {
@@ -205,7 +225,7 @@ fun CreatePostScreen(
                         )
                 ) {
                     Text(
-                        text = stringResource(id = R.string.create_post_title),
+                        text = stringResource(id = headerTitleRes),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -216,171 +236,185 @@ fun CreatePostScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = SPACING_LARGE,
-                            vertical = SPACING_DEFAULT
-                        )
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.create_post_title_label),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(modifier = Modifier.height(height = SPACING_SMALL))
-
-                    OutlinedTextField(
-                        value = uiState.title,
-                        onValueChange = { newTitle ->
-                            onAction(CreatePostEvent.OnTitleChange(title = newTitle))
+                if (uiState.isEditMode && uiState.hasLoadError && !uiState.isLoadingInitialPost) {
+                    EditPostLoadErrorSection(
+                        onRetryClick = {
+                            onAction(CreatePostEvent.RetryLoadPost)
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !uiState.baseData.isLoading,
-                        placeholder = {
-                            Text(
-                                text = stringResource(id = R.string.create_post_title_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                    alpha = ALPHA_PLACEHOLDER
-                                )
-                            )
-                        },
-                        supportingText = if (uiState.showTitleLengthError) {
-                            {
-                                Text(
-                                    text = stringResource(id = R.string.create_post_title_min_length_error),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        isError = uiState.showTitleLengthError,
-                        singleLine = true,
-                        shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(height = SPACING_DEFAULT))
-
-                    ImagePickerSection(
-                        selectedImageUri = uiState.selectedImageUri,
-                        selectedImageName = uiState.selectedImageName,
-                        imageErrorRes = uiState.imageErrorRes,
-                        isLoading = uiState.baseData.isLoading,
-                        isReadingMetadata = uiState.isReadingImageMetadata,
-                        onSelectImageClick = {
-                            onAction(CreatePostEvent.SelectImageClick)
+                        onCancelClick = {
+                            onAction(CreatePostEvent.CancelClick)
                         }
                     )
-
-                    Spacer(modifier = Modifier.height(height = SPACING_DEFAULT))
-
-                    Text(
-                        text = stringResource(id = R.string.create_post_content_label),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(modifier = Modifier.height(height = SPACING_SMALL))
-
-                    OutlinedTextField(
-                        value = uiState.content,
-                        onValueChange = { newContent ->
-                            onAction(CreatePostEvent.OnContentChange(content = newContent))
-                        },
+                } else {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = POST_CONTENT_INPUT_HEIGHT),
-                        enabled = !uiState.baseData.isLoading,
-                        placeholder = {
-                            Text(
-                                text = stringResource(id = R.string.create_post_content_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                    alpha = ALPHA_PLACEHOLDER
-                                )
+                            .padding(
+                                horizontal = SPACING_LARGE,
+                                vertical = SPACING_DEFAULT
                             )
-                        },
-                        supportingText = if (uiState.showContentLengthError) {
-                            {
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.create_post_title_label),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(height = SPACING_SMALL))
+
+                        OutlinedTextField(
+                            value = uiState.title,
+                            onValueChange = { newTitle ->
+                                onAction(CreatePostEvent.OnTitleChange(title = newTitle))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isBusy,
+                            placeholder = {
                                 Text(
-                                    text = stringResource(id = R.string.create_post_content_min_length_error),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = stringResource(id = R.string.create_post_title_placeholder),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = ALPHA_PLACEHOLDER
+                                    )
+                                )
+                            },
+                            supportingText = if (uiState.showTitleLengthError) {
+                                {
+                                    Text(
+                                        text = stringResource(id = R.string.create_post_title_min_length_error),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            isError = uiState.showTitleLengthError,
+                            singleLine = true,
+                            shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(height = SPACING_DEFAULT))
+
+                        ImagePickerSection(
+                            previewModel = uiState.displayedImageModel,
+                            displayName = uiState.displayedImageName,
+                            isEditMode = uiState.isEditMode,
+                            hasNewImageSelected = !uiState.selectedImageUri.isNullOrBlank(),
+                            hasExistingImage = !uiState.existingImageUrl.isNullOrBlank(),
+                            imageErrorRes = uiState.imageErrorRes,
+                            isLoading = isBusy,
+                            isReadingMetadata = uiState.isReadingImageMetadata,
+                            onSelectImageClick = {
+                                onAction(CreatePostEvent.SelectImageClick)
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(height = SPACING_DEFAULT))
+
+                        Text(
+                            text = stringResource(id = R.string.create_post_content_label),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(height = SPACING_SMALL))
+
+                        OutlinedTextField(
+                            value = uiState.content,
+                            onValueChange = { newContent ->
+                                onAction(CreatePostEvent.OnContentChange(content = newContent))
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = POST_CONTENT_INPUT_HEIGHT),
+                            enabled = !isBusy,
+                            placeholder = {
+                                Text(
+                                    text = stringResource(id = R.string.create_post_content_placeholder),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = ALPHA_PLACEHOLDER
+                                    )
+                                )
+                            },
+                            supportingText = if (uiState.showContentLengthError) {
+                                {
+                                    Text(
+                                        text = stringResource(id = R.string.create_post_content_min_length_error),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            isError = uiState.showContentLengthError,
+                            minLines = POST_CONTENT_MIN_LINES,
+                            maxLines = POST_CONTENT_MAX_LINES,
+                            shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(height = SPACING_EXTRA_LARGE))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    onAction(CreatePostEvent.CancelClick)
+                                },
+                                enabled = !isBusy
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.btn_create_post_cancel),
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
-                        } else {
-                            null
-                        },
-                        isError = uiState.showContentLengthError,
-                        minLines = POST_CONTENT_MIN_LINES,
-                        maxLines = POST_CONTENT_MAX_LINES,
-                        shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                        )
-                    )
 
-                    Spacer(modifier = Modifier.height(height = SPACING_EXTRA_LARGE))
+                            Spacer(modifier = Modifier.width(width = SPACING_MEDIUM))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = {
-                                onAction(CreatePostEvent.CancelClick)
-                            },
-                            enabled = !uiState.baseData.isLoading
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.btn_create_post_cancel),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(width = SPACING_MEDIUM))
-
-                        Button(
-                            onClick = {
-                                onAction(CreatePostEvent.SubmitPost)
-                            },
-                            enabled = uiState.isSubmitEnabled,
-                            shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                disabledContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-                                    alpha = ALPHA_DISABLED_CONTAINER
-                                ),
-                                disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                                    alpha = ALPHA_DISABLED_CONTENT
+                            Button(
+                                onClick = {
+                                    onAction(CreatePostEvent.SubmitPost)
+                                },
+                                enabled = uiState.isSubmitEnabled,
+                                shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    disabledContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(
+                                        alpha = ALPHA_DISABLED_CONTAINER
+                                    ),
+                                    disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                                        alpha = ALPHA_DISABLED_CONTENT
+                                    )
                                 )
-                            )
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.btn_create_post_submit),
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                            ) {
+                                Text(
+                                    text = stringResource(id = submitButtonTextRes),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
                     }
                 }
@@ -390,9 +424,69 @@ fun CreatePostScreen(
 }
 
 @Composable
+private fun EditPostLoadErrorSection(
+    onRetryClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = SPACING_LARGE,
+                vertical = SPACING_EXTRA_LARGE
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(id = R.string.edit_post_load_error_message),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(height = SPACING_EXTRA_LARGE))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onCancelClick) {
+                Text(
+                    text = stringResource(id = R.string.btn_create_post_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(modifier = Modifier.width(width = SPACING_MEDIUM))
+
+            OutlinedButton(
+                onClick = onRetryClick,
+                shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
+                border = BorderStroke(
+                    width = BORDER_WIDTH_THIN,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            ) {
+                Text(
+                    text = stringResource(id = R.string.btn_edit_post_retry),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ImagePickerSection(
-    selectedImageUri: String?,
-    selectedImageName: String?,
+    previewModel: String?,
+    displayName: String?,
+    isEditMode: Boolean,
+    hasNewImageSelected: Boolean,
+    hasExistingImage: Boolean,
     @StringRes imageErrorRes: Int?,
     isLoading: Boolean,
     isReadingMetadata: Boolean,
@@ -455,10 +549,10 @@ private fun ImagePickerSection(
                 )
             } else {
                 Text(
-                    text = selectedImageName ?: stringResource(id = R.string.create_post_image_placeholder),
+                    text = displayName ?: stringResource(id = R.string.create_post_image_placeholder),
                     modifier = Modifier.weight(weight = WEIGHT_FILL),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (selectedImageName != null) {
+                    color = if (displayName != null) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(
@@ -479,7 +573,15 @@ private fun ImagePickerSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
-        } else if (selectedImageUri == null) {
+        } else if (isEditMode && !hasNewImageSelected && hasExistingImage) {
+            Spacer(modifier = Modifier.height(height = SPACING_EXTRA_SMALL))
+
+            Text(
+                text = stringResource(id = R.string.edit_post_image_current_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else if (!hasNewImageSelected) {
             Spacer(modifier = Modifier.height(height = SPACING_EXTRA_SMALL))
 
             Text(
@@ -489,11 +591,11 @@ private fun ImagePickerSection(
             )
         }
 
-        if (selectedImageUri != null) {
+        if (previewModel != null) {
             Spacer(modifier = Modifier.height(height = SPACING_COMPACT))
 
             SubcomposeAsyncImage(
-                model = selectedImageUri,
+                model = previewModel,
                 contentDescription = stringResource(id = R.string.create_post_image_preview_cd),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -616,6 +718,54 @@ private fun CreatePostFormatErrorPreview() {
             title = "Hi",
             content = "Body",
             imageErrorRes = R.string.create_post_image_unsupported_format
+        )
+    )
+}
+
+@Preview(name = "Edit Post Modal - Light", showBackground = true)
+@Composable
+private fun EditPostPreview() {
+    CreatePostPreviewContainer(
+        darkTheme = false,
+        uiState = CreatePostState(
+            editingPostId = "post-123",
+            title = "Updated Jetpack Compose Post",
+            content = "Refining the existing post content while keeping the server image.",
+            initialTitle = "Exploring Jetpack Compose",
+            initialContent = "Original post content.",
+            existingImageUrl = "images/2026-12-06T02:05:57.263Z-22.jpg"
+        )
+    )
+}
+
+@Preview(
+    name = "Edit Post Modal - Dark",
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true
+)
+@Composable
+private fun EditPostDarkPreview() {
+    CreatePostPreviewContainer(
+        darkTheme = true,
+        uiState = CreatePostState(
+            editingPostId = "post-123",
+            title = "Updated Jetpack Compose Post",
+            content = "Refining the existing post content while keeping the server image.",
+            initialTitle = "Exploring Jetpack Compose",
+            initialContent = "Original post content.",
+            existingImageUrl = "images/2026-12-06T02:05:57.263Z-22.jpg"
+        )
+    )
+}
+
+@Preview(name = "Edit Post Modal - Load Error", showBackground = true)
+@Composable
+private fun EditPostLoadErrorPreview() {
+    CreatePostPreviewContainer(
+        darkTheme = false,
+        uiState = CreatePostState(
+            editingPostId = "post-123",
+            hasLoadError = true
         )
     )
 }

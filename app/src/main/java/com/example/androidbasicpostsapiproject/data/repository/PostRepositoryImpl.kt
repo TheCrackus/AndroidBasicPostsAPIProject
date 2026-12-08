@@ -111,4 +111,45 @@ class PostRepositoryImpl(
             is NetworkResult.Loading -> Unit
         }
     }.flowOn(context = dispatchers.io)
+
+    override fun updatePost(
+        postId: String,
+        title: String,
+        content: String,
+        existingImageUrl: String?,
+        newImage: PostImageUpload?
+    ): Flow<NetworkResult<Post>> = flow {
+        emit(value = NetworkResult.Loading)
+
+        if (postId.isBlank()) {
+            emit(
+                value = NetworkResult.Error(
+                    errorTitle = EMPTY_RESPONSE_ERROR_TITLE
+                )
+            )
+            return@flow
+        }
+
+        when (
+            val result = remoteDataSource.updatePost(
+                postId = postId,
+                title = title,
+                content = content,
+                existingImageUrl = existingImageUrl,
+                newImage = newImage
+            )
+        ) {
+            is NetworkResult.Success -> emit(
+                value = NetworkResult.Success(
+                    data = result.data.toDomain()
+                )
+            )
+
+            is NetworkResult.Error -> emit(
+                value = result
+            )
+
+            is NetworkResult.Loading -> Unit
+        }
+    }.flowOn(context = dispatchers.io)
 }

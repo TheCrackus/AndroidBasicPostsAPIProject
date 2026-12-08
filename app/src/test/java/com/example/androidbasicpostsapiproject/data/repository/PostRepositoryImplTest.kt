@@ -10,6 +10,7 @@ import com.example.androidbasicpostsapiproject.data.remote.model.CreatorDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -218,12 +220,195 @@ class PostRepositoryImplTest {
         assertEquals(expectedError, emissions[1])
     }
 
+    @Test
+    fun `updatePost emits error without hitting remote source when postId is blank`() = runTest {
+        var remoteCalled = false
+        val fakeRemote = FakePostRemoteDataSource(
+            onUpdatePost = { _, _, _, _, _ ->
+                remoteCalled = true
+                NetworkResult.Success(data = UpdatePostResponseDto())
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.updatePost(
+            postId = "   ",
+            title = "Updated Title",
+            content = "Updated content",
+            existingImageUrl = "images/22.jpg",
+            newImage = null
+        ).toList()
+
+        assertFalse(remoteCalled)
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        val error = emissions[1] as NetworkResult.Error
+        assertEquals(EMPTY_RESPONSE_ERROR_TITLE, error.errorTitle)
+    }
+
+    @Test
+    fun `updatePost emits loading then success preserving existingImageUrl when newImage is null`() = runTest {
+        var capturedPostId: String? = null
+        var capturedTitle: String? = null
+        var capturedContent: String? = null
+        var capturedExistingImageUrl: String? = null
+        var capturedNewImage: PostImageUpload? = null
+
+        val fakeRemote = FakePostRemoteDataSource(
+            onUpdatePost = { postId, title, content, existingImageUrl, newImage ->
+                capturedPostId = postId
+                capturedTitle = title
+                capturedContent = content
+                capturedExistingImageUrl = existingImageUrl
+                capturedNewImage = newImage
+                NetworkResult.Success(
+                    data = UpdatePostResponseDto(
+                        message = "Post updated!",
+                        post = PostDto(
+                            _id = postId,
+                            title = title,
+                            content = content,
+                            imageUrl = existingImageUrl,
+                            creator = CreatorDto(name = "Edgar CF"),
+                            createdAt = "2026-12-06T02:05:57.263Z"
+                        )
+                    )
+                )
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.updatePost(
+            postId = "post-123",
+            title = "Updated Title",
+            content = "Updated content body",
+            existingImageUrl = "images/2026-12-06T02:05:57.263Z-22.jpg",
+            newImage = null
+        ).toList()
+
+        assertEquals("post-123", capturedPostId)
+        assertEquals("Updated Title", capturedTitle)
+        assertEquals("Updated content body", capturedContent)
+        assertEquals("images/2026-12-06T02:05:57.263Z-22.jpg", capturedExistingImageUrl)
+        assertNull(capturedNewImage)
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        val success = emissions[1] as NetworkResult.Success
+        assertEquals("post-123", success.data.id)
+        assertEquals("Updated Title", success.data.title)
+        assertEquals("images/2026-12-06T02:05:57.263Z-22.jpg", success.data.imageUrl)
+    }
+
+    @Test
+    fun `updatePost emits loading then success sending newImage when replacing image`() = runTest {
+        var capturedExistingImageUrl: String? = "unexpected"
+        var capturedNewImage: PostImageUpload? = null
+
+        val fakeRemote = FakePostRemoteDataSource(
+            onUpdatePost = { postId, title, content, existingImageUrl, newImage ->
+                capturedExistingImageUrl = existingImageUrl
+                capturedNewImage = newImage
+                NetworkResult.Success(
+                    data = UpdatePostResponseDto(
+                        message = "Post updated!",
+                        post = PostDto(
+                            _id = postId,
+                            title = title,
+                            content = content,
+                            imageUrl = "images/2026-12-07T10:00:00.000Z-astronaut_toy.png",
+                            creator = CreatorDto(name = "Edgar CF"),
+                            createdAt = "2026-12-06T02:05:57.263Z"
+                        )
+                    )
+                )
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.updatePost(
+            postId = "post-123",
+            title = "Updated Title",
+            content = "Updated content body",
+            existingImageUrl = null,
+            newImage = sampleImageUpload
+        ).toList()
+
+        assertNull(capturedExistingImageUrl)
+        assertEquals(sampleImageUpload, capturedNewImage)
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        val success = emissions[1] as NetworkResult.Success
+        assertEquals("images/2026-12-07T10:00:00.000Z-astronaut_toy.png", success.data.imageUrl)
+    }
+
+    @Test
+    fun `updatePost propagates HTTP 422 and 404 errors from remote source`() = runTest {
+        val error422 = NetworkResult.Error(
+            code = 422,
+            errorTitle = "Validation failed!",
+            errorBody = "{\"message\":\"Validation failed!\"}"
+        )
+        val error404 = NetworkResult.Error(
+            code = 404,
+            errorTitle = "Could not found the post!",
+            errorBody = "{\"message\":\"Could not found the post!\"}"
+        )
+
+        val repo422 = PostRepositoryImpl(
+            remoteDataSource = FakePostRemoteDataSource(
+                onUpdatePost = { _, _, _, _, _ -> error422 }
+            ),
+            dispatchers = testDispatcherProvider()
+        )
+        val repo404 = PostRepositoryImpl(
+            remoteDataSource = FakePostRemoteDataSource(
+                onUpdatePost = { _, _, _, _, _ -> error404 }
+            ),
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions422 = repo422.updatePost(
+            postId = "post-123",
+            title = "Updated Title",
+            content = "Updated content body",
+            existingImageUrl = "images/22.jpg",
+            newImage = null
+        ).toList()
+        val emissions404 = repo404.updatePost(
+            postId = "missing-id",
+            title = "Updated Title",
+            content = "Updated content body",
+            existingImageUrl = "images/22.jpg",
+            newImage = null
+        ).toList()
+
+        assertEquals(2, emissions422.size)
+        assertTrue(emissions422[0] is NetworkResult.Loading)
+        assertEquals(error422, emissions422[1])
+
+        assertEquals(2, emissions404.size)
+        assertTrue(emissions404[0] is NetworkResult.Loading)
+        assertEquals(error404, emissions404[1])
+    }
+
     private class FakePostRemoteDataSource(
         private val onGetPostById: suspend (String) -> NetworkResult<PostDetailResponseDto> = {
             NetworkResult.Success(data = PostDetailResponseDto())
         },
         private val onCreatePost: suspend (String, String, PostImageUpload) -> NetworkResult<CreatePostResponseDto> = { _, _, _ ->
             NetworkResult.Success(data = CreatePostResponseDto())
+        },
+        private val onUpdatePost: suspend (String, String, String, String?, PostImageUpload?) -> NetworkResult<UpdatePostResponseDto> = { _, _, _, _, _ ->
+            NetworkResult.Success(data = UpdatePostResponseDto())
         }
     ) : PostRemoteDataSource {
         override suspend fun getPosts(): NetworkResult<PostsResponseDto> =
@@ -238,5 +423,14 @@ class PostRepositoryImplTest {
             image: PostImageUpload
         ): NetworkResult<CreatePostResponseDto> =
             onCreatePost(title, content, image)
+
+        override suspend fun updatePost(
+            postId: String,
+            title: String,
+            content: String,
+            existingImageUrl: String?,
+            newImage: PostImageUpload?
+        ): NetworkResult<UpdatePostResponseDto> =
+            onUpdatePost(postId, title, content, existingImageUrl, newImage)
     }
 }

@@ -44,6 +44,15 @@
     <string name="create_post_success_title">Post creado</string>
     <string name="create_post_success_message">La creación del post fue exitosa.</string>
 
+    <!-- UI Elements for Edit Post -->
+    <string name="edit_post_title">Edit Post</string>
+    <string name="btn_edit_post_submit">UPDATE</string>
+    <string name="edit_post_success_title">Post Updated</string>
+    <string name="edit_post_success_message">Your post has been updated successfully.</string>
+    <string name="edit_post_image_current_hint">Current image will be kept unless you choose a new one.</string>
+    <string name="edit_post_load_error_message">Could not load the post for editing.</string>
+    <string name="btn_edit_post_retry">Retry</string>
+
     <!-- UI Elements for Post Detail -->
     <string name="cd_navigate_back">Volver</string>
     <string name="post_detail_header_format">Created by %1$s on %2$s</string>

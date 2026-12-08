@@ -8,6 +8,7 @@ import com.example.androidbasicpostsapiproject.data.remote.model.CreatorDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
 import com.example.androidbasicpostsapiproject.domain.model.Creator
 import com.example.androidbasicpostsapiproject.domain.model.Post
 
@@ -63,6 +64,23 @@ fun PostDetailResponseDto.toDomainOrNull(): Post? = this.post?.toDomain()
  * is null, a placeholder [Post] with [DEFAULT_POST_TITLE] and [DEFAULT_POST_CONTENT] is returned.
  */
 fun CreatePostResponseDto.toDomain(): Post {
+    return this.post?.toDomain() ?: Post(
+        id = BASE_EMPTY_STRING,
+        title = DEFAULT_POST_TITLE,
+        content = DEFAULT_POST_CONTENT,
+        imageUrl = null,
+        creator = null,
+        createdAt = BASE_EMPTY_STRING
+    )
+}
+
+/**
+ * Maps an [UpdatePostResponseDto] envelope to a domain [Post] model.
+ *
+ * If the nested [UpdatePostResponseDto.post] is null, a placeholder [Post] with
+ * [DEFAULT_POST_TITLE] and [DEFAULT_POST_CONTENT] is returned.
+ */
+fun UpdatePostResponseDto.toDomain(): Post {
     return this.post?.toDomain() ?: Post(
         id = BASE_EMPTY_STRING,
         title = DEFAULT_POST_TITLE,

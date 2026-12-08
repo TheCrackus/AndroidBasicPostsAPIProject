@@ -19,9 +19,14 @@ import kotlinx.serialization.Serializable
 @Serializable
 object PostsDashboard
 
-/** Type-safe navigation route for creating a new post. */
+/**
+ * Type-safe navigation route for creating a new post or editing an existing post when [postId]
+ * is provided.
+ */
 @Serializable
-object CreatePost
+data class CreatePost(
+    val postId: String? = null
+)
 
 /** Type-safe navigation route for viewing the details of a single post. */
 @Serializable
@@ -68,12 +73,19 @@ fun PostsNavHost(
                     backStackEntry.savedStateHandle[NAV_RESULT_POST_CREATED] = false
                 },
                 onNavigateToCreate = {
-                    navHostController.navigate(route = CreatePost)
+                    navHostController.navigate(route = CreatePost())
                 },
                 onNavigateToDetail = { postId ->
                     if (postId.isNotBlank()) {
                         navHostController.navigate(
                             route = PostDetail(postId = postId)
+                        )
+                    }
+                },
+                onNavigateToEdit = { postId ->
+                    if (postId.isNotBlank()) {
+                        navHostController.navigate(
+                            route = CreatePost(postId = postId)
                         )
                     }
                 }

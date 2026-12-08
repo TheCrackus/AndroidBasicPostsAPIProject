@@ -9,6 +9,7 @@ import com.example.androidbasicpostsapiproject.data.remote.api.PostsApiService
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -73,6 +74,51 @@ class PostRemoteDataSourceImpl(
             apiService.createPost(
                 title = titleRequestBody,
                 content = contentRequestBody,
+                image = imagePart
+            )
+        }
+    }
+
+    override suspend fun updatePost(
+        postId: String,
+        title: String,
+        content: String,
+        existingImageUrl: String?,
+        newImage: PostImageUpload?
+    ): NetworkResult<UpdatePostResponseDto> {
+        val textMediaType = TEXT_PLAIN_MEDIA_TYPE.toMediaType()
+        val titleRequestBody = title.toRequestBody(contentType = textMediaType)
+        val contentRequestBody = content.toRequestBody(contentType = textMediaType)
+
+        val imagePart = newImage?.let { upload ->
+            val imageRequestBody = upload.bytes.toRequestBody(
+                contentType = upload.mimeType.toMediaType()
+            )
+
+            MultipartBody.Part.createFormData(
+                name = POST_IMAGE_PART_NAME,
+                filename = upload.fileName,
+                body = imageRequestBody
+            )
+        }
+
+        val imageUrlRequestBody = if (newImage == null) {
+            existingImageUrl
+                ?.takeIf { it.isNotBlank() }
+                ?.toRequestBody(contentType = textMediaType)
+        } else {
+            null
+        }
+
+        return safeApiCall(
+            dispatcher = dispatchers.io,
+            json = json
+        ) {
+            apiService.updatePost(
+                postId = postId,
+                title = titleRequestBody,
+                content = contentRequestBody,
+                imageUrl = imageUrlRequestBody,
                 image = imagePart
             )
         }

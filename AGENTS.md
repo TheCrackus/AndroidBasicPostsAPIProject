@@ -25,6 +25,7 @@ Este documento contiene la arquitectura, tecnologías, reglas de diseño y el es
   - `GET /feed/posts` -> Retorna lista de posts envuelta en `{ posts: [{ _id, title, content, imageUrl, creator: { name }, createdAt }] }`.
   - `GET /feed/post/:postId` -> Retorna el detalle de un post envuelto en `{ message, post }`.
   - `POST /feed/post` -> Creación de post vía `multipart/form-data` enviando `title` (`text/plain`), `content` (`text/plain`) e `image` (`MultipartBody.Part` con `image/png`, `image/jpg` o `image/jpeg`), retornando `{ message, post }`.
+  - `PUT /feed/post/:postId` -> Edición de post vía `multipart/form-data` enviando `title` (`text/plain`), `content` (`text/plain`) y, según el caso, `imageUrl` (`text/plain` con la ruta relativa cruda devuelta por el backend para evitar borrado por `clearImage`) o `image` (`MultipartBody.Part` para reemplazar el archivo), retornando `{ message, post }`.
 - **Tráfico HTTP (No seguro):** Habilitado en `AndroidManifest.xml` con `android:usesCleartextTraffic="true"` y permisos `INTERNET` / `ACCESS_NETWORK_STATE`.
 
 ---
@@ -89,41 +90,42 @@ com.example.androidbasicpostsapiproject/
 │   └── usecase/
 │       ├── GetPostsUseCase.kt          # Caso de uso: Listar posts
 │       ├── GetPostByIdUseCase.kt       # Caso de uso: Consultar detalle de post por ID
-│       └── CreatePostUseCase.kt        # Caso de uso: Crear post con imagen (PostImageUpload)
+│       ├── CreatePostUseCase.kt        # Caso de uso: Crear post con imagen (PostImageUpload)
+│       └── UpdatePostUseCase.kt        # Caso de uso: Editar post (conservando ruta relativa o reemplazando imagen multipart)
 │
 ├── data/                               # IMPLEMENTACIÓN (Acceso a red y fuentes externas)
 │   ├── local/
 │   │   └── AndroidImageContentReader.kt # Implementación Android con ContentResolver (OpenableColumns, inferencia MIME, sanitización de filename y lectura acotada a 10 MB en Dispatchers.IO)
 │   ├── remote/
 │   │   ├── api/
-│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, GET feed/post/{postId}, @Multipart POST feed/post)
+│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, GET feed/post/{postId}, @Multipart POST feed/post y @Multipart PUT feed/post/{postId})
 │   │   ├── model/
-│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, PostDetailResponseDto, CreatorDto, PostDto, CreatePostResponseDto)
+│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, PostDetailResponseDto, CreatorDto, PostDto, CreatePostResponseDto, UpdatePostResponseDto)
 │   │   └── datasource/
 │   │       ├── PostRemoteDataSource.kt     # Interface del origen de datos remoto
-│   │       └── PostRemoteDataSourceImpl.kt # Implementación que arma partes multipart (text/plain + MultipartBody.Part "image") e invoca safeApiCall
+│   │       └── PostRemoteDataSourceImpl.kt # Implementación que arma partes multipart (text/plain + imageUrl opcional o MultipartBody.Part "image") e invoca safeApiCall
 │   ├── mapper/
-│   │   └── PostMapper.kt               # Extensiones: toDomain() y PostDetailResponseDto.toDomainOrNull()
+│   │   └── PostMapper.kt               # Extensiones: toDomain() (incluyendo UpdatePostResponseDto) y PostDetailResponseDto.toDomainOrNull()
 │   └── repository/
 │       └── PostRepositoryImpl.kt       # Implementa PostRepository de Domain usando DispatcherProvider inyectado
 │
 ├── di/                                 # Módulos de Inyección de Dependencias (Koin)
 │   ├── NetworkModule.kt                # DispatcherProvider, Json, HttpLoggingInterceptor (solo DEBUG), OkHttp (connect/read/writeTimeout), Retrofit, PostsApiService
 │   ├── DataModule.kt                   # PostRemoteDataSource, PostRepository, ImageContentReader (AndroidImageContentReader)
-│   ├── DomainModule.kt                 # GetPostsUseCase, GetPostByIdUseCase, CreatePostUseCase
+│   ├── DomainModule.kt                 # GetPostsUseCase, GetPostByIdUseCase, CreatePostUseCase, UpdatePostUseCase
 │   └── UiModule.kt                     # PostsDashboardViewModel, CreatePostViewModel y PostDetailViewModel registrados con viewModelOf
 │
 ├── ui/                                 # Capa de Presentación (Compose)
 │   ├── theme/                          # Color (Light/Dark MessageNode), Theme (dynamicColor = false), Type (estilos semánticos M3)
 │   ├── navigation/
-│   │   └── PostsNavHost.kt             # PostsNavHost con rutas tipadas (PostsDashboard, PostDetail(postId) y dialog<CreatePost>) y resultados vía SavedStateHandle (sin ViewModels)
+│   │   └── PostsNavHost.kt             # PostsNavHost con rutas tipadas (PostsDashboard, PostDetail(postId) y dialog<CreatePost(postId?)>) y resultados vía SavedStateHandle (sin ViewModels)
 │   ├── create/
 │   │   ├── screen/
-│   │   │   └── CreatePostScreen.kt     # CreatePostRoot (PickVisualMedia Photo Picker) y CreatePostScreen (modal con validación inline, ImagePickerSection y preview Coil 3) + 4 Previews
+│   │   │   └── CreatePostScreen.kt     # CreatePostRoot (PickVisualMedia Photo Picker) y CreatePostScreen (modal dual Crear/Editar con validación inline, error recuperable, ImagePickerSection y preview Coil 3) + 7 Previews
 │   │   └── state/
-│   │       ├── CreatePostViewModel.kt  # Inyecta CreatePostUseCase e ImageContentReader; cancela imageMetadataJob (last-one-wins), protege submitJob (drop-while-active), usa toBaseError()
-│   │       ├── CreatePostState.kt      # CreatePostState(baseData, title, content, selectedImage*, imageErrorRes, isReadingImageMetadata, validaciones >= 5 chars e isSubmitEnabled) : BaseState
-│   │       ├── CreatePostEvent.kt      # OnTitleChange, OnContentChange, SelectImageClick, OnImageSelected, SubmitPost, DismissError, DismissDialog, ConfirmSuccessDialog, CancelClick : BaseEvent
+│   │       ├── CreatePostViewModel.kt  # Lee postId vía SavedStateHandle; inyecta GetPostByIdUseCase, CreatePostUseCase, UpdatePostUseCase e ImageContentReader; dirty-check sin llamada HTTP si no hay cambios; cancela fetchPostJob/imageMetadataJob y protege submitJob
+│   │       ├── CreatePostState.kt      # CreatePostState dual Crear/Editar (editingPostId, initialTitle/Content, existingImageUrl, isEditMode, hasChanges, displayedImageModel/Name, validaciones >= 5 chars e isSubmitEnabled) : BaseState
+│   │       ├── CreatePostEvent.kt      # OnTitleChange, OnContentChange, SelectImageClick, OnImageSelected, SubmitPost, RetryLoadPost, DismissError, DismissDialog, ConfirmSuccessDialog, CancelClick : BaseEvent
 │   │       └── CreatePostEffect.kt     # LaunchImagePicker, NavigateBack, NavigateBackWithSuccess : BaseEffect
 │   ├── detail/
 │   │   ├── screen/
@@ -308,14 +310,16 @@ src/test/.../testing/
   - Hardening de `ImageUrlUtils.kt` (normalización de `\` de Multer en Windows y percent-encoding RFC 3986 sin doble codificación).
   - Unificación de mapeo de errores HTTP en `SafeApiCall.kt` y `NetworkResult.Error.toBaseError()` (`BaseError.kt` con soporte `@StringRes`) adoptado en `CreatePostViewModel`, `PostsDashboardViewModel` y `PostDetailViewModel` para evitar filtrar JSON crudo en diálogos de error.
   - Adopción oficial de `kotlinx-coroutines-test` (`1.10.2`) + `MainDispatcherRule` en pruebas unitarias (`BaseErrorMapperTest`, `AndroidImageContentReaderUtilsTest`, `CreatePostStateTest`, `CreatePostViewModelTest`, actualización de `ImageUrlUtilsTest` y `PostRepositoryImplTest`).
+- [x] **Implementación del Flujo de Edición de Post (`PUT /feed/post/:postId`) Reutilizando el Modal Existente:**
+  - Extensión de ruta tipada `CreatePost(val postId: String? = null)` y conexión de `onNavigateToEdit` desde `PostsDashboardRoot` en `PostsNavHost.kt`.
+  - Capa `domain`/`data`/`di`: `UPDATE_POST_API_ENDPOINT`, `UpdatePostResponseDto`, `UpdatePostResponseDto.toDomain()`, `@Multipart @PUT updatePost` en `PostsApiService.kt`, `PostRemoteDataSource(Impl).updatePost` (enviando ruta relativa `imageUrl` cuando no se cambia imagen para evitar `clearImage` en backend, o `MultipartBody.Part` `"image"` al reemplazar), `PostRepository(Impl).updatePost`, `UpdatePostUseCase` registrado con `factoryOf` en `DomainModule.kt`.
+  - Capa `ui/create`: soporte dual Crear/Editar en `CreatePostState` (`isEditMode`, `hasChanges` con `trim()`, `displayedImageModel`, `displayedImageName`, `isLoadingInitialPost`, `hasLoadError`), evento `RetryLoadPost`, `CreatePostViewModel` (precarga vía `GetPostByIdUseCase`, lectura de `postId` desde `SavedStateHandle`, cierre directo sin llamada HTTP cuando `!hasChanges`, preservación de `existingImageUrl` ante selección inválida) y `CreatePostScreen` (título/botón dinámicos, sección inline de error recuperable, hint de imagen actual y 3 nuevas `@Preview` privadas para modo edición).
+  - Ampliación de pruebas unitarias en `PostMapperTest`, `PostRepositoryImplTest`, `CreatePostStateTest` y `CreatePostViewModelTest` (55 pruebas pasando).
 
 ---
 
 ## 7. Próximos Pasos Sugeridos (Para el siguiente Chat)
-1. **Flujo de Edición de Post (`PUT /feed/post/:postId`):**
-   - Extender el formulario de post o crear componentes reutilizables para edición (incluyendo actualización opcional de imagen multipart).
-   - Conectar `EditPostClick` desde `PostsDashboardScreen`.
-2. **Integración de Eliminación de Post:**
+1. **Integración de Eliminación de Post:**
    - Definir endpoint `DELETE /feed/post/{postId}` en `PostsApiService` y `DeletePostUseCase`.
-3. **Cobertura de Pruebas Unitarias Restante:**
-   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `PostsDashboardViewModel` y `PostDetailViewModel` utilizando `MainDispatcherRule` y `kotlinx-coroutines-test`.
+2. **Cobertura de Pruebas Unitarias Restante:**
+   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `UpdatePostUseCase`, `PostsDashboardViewModel` y `PostDetailViewModel` utilizando `MainDispatcherRule` y `kotlinx-coroutines-test`.
