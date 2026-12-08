@@ -90,6 +90,7 @@ data class CreatePostState(
         get() = isTitleValid &&
             isContentValid &&
             isImageValid &&
+            hasChanges &&
             !isReadingImageMetadata &&
             !isLoadingInitialPost &&
             !hasLoadError &&

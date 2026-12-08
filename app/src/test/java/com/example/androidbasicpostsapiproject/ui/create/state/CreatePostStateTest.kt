@@ -105,7 +105,7 @@ class CreatePostStateTest {
     }
 
     @Test
-    fun `edit mode detects isEditMode and treats existingImageUrl as valid image`() {
+    fun `edit mode detects isEditMode treats existingImageUrl as valid and disables submit without changes`() {
         val state = CreatePostState(
             editingPostId = "post-123",
             title = "Original Title",
@@ -117,7 +117,8 @@ class CreatePostStateTest {
 
         assertTrue(state.isEditMode)
         assertTrue(state.isImageValid)
-        assertTrue(state.isSubmitEnabled)
+        assertFalse(state.hasChanges)
+        assertFalse(state.isSubmitEnabled)
         assertEquals(
             "${BASE_URL.trimEnd('/')}/images/2026-12-06T02:05:57.263Z-22.jpg",
             state.displayedImageModel
@@ -126,7 +127,7 @@ class CreatePostStateTest {
     }
 
     @Test
-    fun `edit mode hasChanges ignores leading and trailing whitespace differences`() {
+    fun `edit mode hasChanges ignores leading and trailing whitespace differences and keeps submit disabled`() {
         val unchangedState = CreatePostState(
             editingPostId = "post-123",
             title = "  Original Title  ",
@@ -137,10 +138,11 @@ class CreatePostStateTest {
         )
 
         assertFalse(unchangedState.hasChanges)
+        assertFalse(unchangedState.isSubmitEnabled)
     }
 
     @Test
-    fun `edit mode hasChanges becomes true when title content or image changes`() {
+    fun `edit mode enables submit when title content or image changes`() {
         val baseEditState = CreatePostState(
             editingPostId = "post-123",
             title = "Original Title",
@@ -150,14 +152,19 @@ class CreatePostStateTest {
             existingImageUrl = "images/22.jpg"
         )
 
-        assertTrue(baseEditState.copy(title = "Updated Title").hasChanges)
-        assertTrue(baseEditState.copy(content = "Updated Content").hasChanges)
-        assertTrue(
-            baseEditState.copy(
-                selectedImageUri = "content://media/picker/99",
-                selectedImageName = "new_photo.png"
-            ).hasChanges
+        val titleChanged = baseEditState.copy(title = "Updated Title")
+        val contentChanged = baseEditState.copy(content = "Updated Content")
+        val imageChanged = baseEditState.copy(
+            selectedImageUri = "content://media/picker/99",
+            selectedImageName = "new_photo.png"
         )
+
+        assertTrue(titleChanged.hasChanges)
+        assertTrue(titleChanged.isSubmitEnabled)
+        assertTrue(contentChanged.hasChanges)
+        assertTrue(contentChanged.isSubmitEnabled)
+        assertTrue(imageChanged.hasChanges)
+        assertTrue(imageChanged.isSubmitEnabled)
     }
 
     @Test
@@ -187,7 +194,7 @@ class CreatePostStateTest {
     fun `edit mode disables submit on image error initial loading or load error`() {
         val validEditState = CreatePostState(
             editingPostId = "post-123",
-            title = "Original Title",
+            title = "Updated Title",
             content = "Original Content",
             initialTitle = "Original Title",
             initialContent = "Original Content",
@@ -200,6 +207,7 @@ class CreatePostStateTest {
         val loadingInitial = validEditState.copy(isLoadingInitialPost = true)
         val withLoadError = validEditState.copy(hasLoadError = true)
 
+        assertTrue(validEditState.isSubmitEnabled)
         assertFalse(withImageError.isImageValid)
         assertFalse(withImageError.isSubmitEnabled)
         assertFalse(loadingInitial.isSubmitEnabled)

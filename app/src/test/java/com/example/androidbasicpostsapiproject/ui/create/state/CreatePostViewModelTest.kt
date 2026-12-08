@@ -295,7 +295,7 @@ class CreatePostViewModelTest {
         assertFalse(state.isLoadingInitialPost)
         assertFalse(state.hasLoadError)
         assertFalse(state.hasChanges)
-        assertTrue(state.isSubmitEnabled)
+        assertFalse(state.isSubmitEnabled)
     }
 
     @Test
@@ -345,7 +345,7 @@ class CreatePostViewModelTest {
     }
 
     @Test
-    fun `edit mode SubmitPost without changes closes modal immediately without calling updatePost`() = runTest {
+    fun `edit mode keeps submit disabled and ignores SubmitPost when there are no changes`() = runTest {
         var updateCalled = false
         val repository = FakePostRepository(
             onGetPostById = {
@@ -368,10 +368,14 @@ class CreatePostViewModelTest {
         viewModel.onAction(
             event = CreatePostEvent.OnTitleChange(title = "  ${existingPost.title}  ")
         )
+        assertFalse(viewModel.uiState.value.hasChanges)
+        assertFalse(viewModel.uiState.value.isSubmitEnabled)
+
         viewModel.onAction(event = CreatePostEvent.SubmitPost)
 
         assertFalse(updateCalled)
-        assertEquals(CreatePostEffect.NavigateBack, viewModel.uiEffects.first())
+        assertFalse(viewModel.uiState.value.baseData.isLoading)
+        assertNull(viewModel.uiState.value.baseData.dialog)
     }
 
     @Test

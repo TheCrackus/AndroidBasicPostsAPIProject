@@ -37,8 +37,9 @@ import kotlinx.coroutines.launch
  *   unsupported MIME types (outside [SUPPORTED_IMAGE_MIME_TYPES]) and oversized files before
  *   allowing submission while preserving [CreatePostState.existingImageUrl] in edit mode and
  *   cancelling overlapping [imageMetadataJob] lookups (*last-one-wins*).
- * - In edit mode, closes immediately via [CreatePostEffect.NavigateBack] without issuing any HTTP
- *   call when [CreatePostState.hasChanges] is `false`.
+ * - In edit mode, keeps the submit button disabled via [CreatePostState.isSubmitEnabled] and
+ *   ignores [CreatePostEvent.SubmitPost] without issuing any HTTP call while
+ *   [CreatePostState.hasChanges] is `false`.
  * - Guards write submissions with an active [submitJob] check (*drop-while-active*) so rapid taps
  *   cannot trigger duplicate server writes, preserving form inputs on failure and mapping backend
  *   HTTP errors via [toBaseError] without exposing raw JSON payloads.
@@ -259,11 +260,6 @@ class CreatePostViewModel(
         if (submitJob?.isActive == true) return
 
         if (currentState.isEditMode) {
-            if (!currentState.hasChanges) {
-                sendEffect(effect = CreatePostEffect.NavigateBack)
-                return
-            }
-
             submitEditPost(currentState = currentState)
         } else {
             submitCreatePost(currentState = currentState)
