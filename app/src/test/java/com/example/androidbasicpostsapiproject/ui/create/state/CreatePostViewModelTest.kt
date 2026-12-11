@@ -8,6 +8,7 @@ import com.example.androidbasicpostsapiproject.core.constants.MAX_POST_IMAGE_SIZ
 import com.example.androidbasicpostsapiproject.core.constants.POST_ID_PATH_PARAM
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
+import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.domain.model.Creator
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
@@ -146,7 +147,10 @@ class CreatePostViewModelTest {
         val state = viewModel.uiState.value
         assertFalse(repositoryCalled)
         assertFalse(state.baseData.isLoading)
-        assertEquals(R.string.create_post_image_read_error, state.baseData.error?.errorBodyRes)
+        assertEquals(
+            UiText.StringResource(resId = R.string.create_post_image_read_error),
+            state.baseData.error?.errorBody
+        )
     }
 
     @Test
@@ -177,8 +181,14 @@ class CreatePostViewModelTest {
         assertEquals("content://media/valid.png", state.selectedImageUri)
         assertEquals("valid.png", state.selectedImageName)
         assertNotNull(state.baseData.error)
-        assertEquals("$ERROR_HTTP_PREFIX 422", state.baseData.error?.errorTitle)
-        assertEquals("Validation failed!", state.baseData.error?.errorBody)
+        assertEquals(
+            UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 422"),
+            state.baseData.error?.errorTitle
+        )
+        assertEquals(
+            UiText.DynamicString(value = "Validation failed!"),
+            state.baseData.error?.errorBody
+        )
     }
 
     @Test
@@ -219,7 +229,10 @@ class CreatePostViewModelTest {
         assertEquals("My valid post content", submittedContent)
         assertEquals("valid.png", submittedImage?.fileName)
         assertEquals(BaseDialogType.SUCCESS, state.baseData.dialog?.type)
-        assertEquals(R.string.create_post_success_title, state.baseData.dialog?.titleRes)
+        assertEquals(
+            UiText.StringResource(resId = R.string.create_post_success_title),
+            state.baseData.dialog?.title
+        )
 
         viewModel.onAction(event = CreatePostEvent.ConfirmSuccessDialog)
 
@@ -428,8 +441,8 @@ class CreatePostViewModelTest {
         assertNull(capturedNewImage)
         assertEquals(BaseDialogType.SUCCESS, viewModel.uiState.value.baseData.dialog?.type)
         assertEquals(
-            R.string.edit_post_success_title,
-            viewModel.uiState.value.baseData.dialog?.titleRes
+            UiText.StringResource(resId = R.string.edit_post_success_title),
+            viewModel.uiState.value.baseData.dialog?.title
         )
 
         viewModel.onAction(event = CreatePostEvent.ConfirmSuccessDialog)
@@ -482,8 +495,8 @@ class CreatePostViewModelTest {
         assertEquals("valid.png", capturedNewImage?.fileName)
         assertEquals(BaseDialogType.SUCCESS, viewModel.uiState.value.baseData.dialog?.type)
         assertEquals(
-            R.string.edit_post_success_message,
-            viewModel.uiState.value.baseData.dialog?.messageRes
+            UiText.StringResource(resId = R.string.edit_post_success_message),
+            viewModel.uiState.value.baseData.dialog?.message
         )
     }
 

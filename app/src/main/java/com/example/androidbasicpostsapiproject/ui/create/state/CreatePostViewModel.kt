@@ -12,6 +12,7 @@ import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialog
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseError
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseViewModel
+import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.core.ui.state.toBaseError
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import com.example.androidbasicpostsapiproject.domain.repository.ImageContentReader
@@ -342,7 +343,9 @@ class CreatePostViewModel(
                     copy(
                         baseData = BaseData(
                             error = BaseError(
-                                errorBodyRes = R.string.create_post_image_read_error
+                                errorBody = UiText.StringResource(
+                                    resId = R.string.create_post_image_read_error
+                                )
                             )
                         )
                     )
@@ -355,7 +358,9 @@ class CreatePostViewModel(
                     copy(
                         baseData = BaseData(
                             error = BaseError(
-                                errorBodyRes = R.string.create_post_image_too_large_error
+                                errorBody = UiText.StringResource(
+                                    resId = R.string.create_post_image_too_large_error
+                                )
                             )
                         )
                     )
@@ -368,7 +373,9 @@ class CreatePostViewModel(
                     copy(
                         baseData = BaseData(
                             error = BaseError(
-                                errorBodyRes = R.string.create_post_image_unsupported_format
+                                errorBody = UiText.StringResource(
+                                    resId = R.string.create_post_image_unsupported_format
+                                )
                             )
                         )
                     )
@@ -398,9 +405,9 @@ class CreatePostViewModel(
                     copy(
                         baseData = BaseData(
                             dialog = BaseDialog(
-                                titleRes = successTitleRes,
-                                messageRes = successMessageRes,
-                                confirmButtonTextRes = R.string.btn_accept,
+                                title = UiText.StringResource(resId = successTitleRes),
+                                message = UiText.StringResource(resId = successMessageRes),
+                                confirmButtonText = UiText.StringResource(resId = R.string.btn_accept),
                                 type = BaseDialogType.SUCCESS
                             )
                         )

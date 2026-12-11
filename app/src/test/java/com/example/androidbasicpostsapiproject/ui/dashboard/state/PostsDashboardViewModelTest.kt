@@ -5,6 +5,7 @@ import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
 import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
+import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.domain.model.Creator
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
@@ -100,10 +101,22 @@ class PostsDashboardViewModelTest {
         val dialog = state.baseData.dialog
         assertNotNull(dialog)
         assertEquals(BaseDialogType.DESTRUCTIVE, dialog?.type)
-        assertEquals(R.string.delete_post_dialog_title, dialog?.titleRes)
-        assertEquals(R.string.delete_post_dialog_message, dialog?.messageRes)
-        assertEquals(R.string.btn_delete_post_confirm, dialog?.confirmButtonTextRes)
-        assertEquals(R.string.btn_delete_post_cancel, dialog?.dismissButtonTextRes)
+        assertEquals(
+            UiText.StringResource(resId = R.string.delete_post_dialog_title),
+            dialog?.title
+        )
+        assertEquals(
+            UiText.StringResource(resId = R.string.delete_post_dialog_message),
+            dialog?.message
+        )
+        assertEquals(
+            UiText.StringResource(resId = R.string.btn_delete_post_confirm),
+            dialog?.confirmButtonText
+        )
+        assertEquals(
+            UiText.StringResource(resId = R.string.btn_delete_post_cancel),
+            dialog?.dismissButtonText
+        )
     }
 
     @Test
@@ -245,9 +258,16 @@ class PostsDashboardViewModelTest {
         assertEquals(listOf(postTwo), state.posts)
         val error = state.baseData.error
         assertNotNull(error)
-        assertEquals("$ERROR_HTTP_PREFIX $HTTP_STATUS_NOT_FOUND", error?.errorTitle)
-        assertEquals("Could not found the post!", error?.errorBody)
-        assertFalse(error?.errorBody?.contains(other = "{") == true)
+        assertEquals(
+            UiText.DynamicString(value = "$ERROR_HTTP_PREFIX $HTTP_STATUS_NOT_FOUND"),
+            error?.errorTitle
+        )
+        assertEquals(
+            UiText.DynamicString(value = "Could not found the post!"),
+            error?.errorBody
+        )
+        val bodyText = (error?.errorBody as? UiText.DynamicString)?.value
+        assertFalse(bodyText?.contains(other = "{") == true)
     }
 
     @Test
@@ -280,9 +300,16 @@ class PostsDashboardViewModelTest {
         assertFalse(errorState.baseData.isLoading)
         assertEquals(listOf(postOne, postTwo), errorState.posts)
         assertNotNull(errorState.baseData.error)
-        assertEquals("$ERROR_HTTP_PREFIX 500", errorState.baseData.error?.errorTitle)
-        assertEquals("Internal server failure", errorState.baseData.error?.errorBody)
-        assertFalse(errorState.baseData.error?.errorBody?.contains(other = "{") == true)
+        assertEquals(
+            UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 500"),
+            errorState.baseData.error?.errorTitle
+        )
+        assertEquals(
+            UiText.DynamicString(value = "Internal server failure"),
+            errorState.baseData.error?.errorBody
+        )
+        val errorBodyText = (errorState.baseData.error?.errorBody as? UiText.DynamicString)?.value
+        assertFalse(errorBodyText?.contains(other = "{") == true)
 
         viewModel.onAction(event = PostsDashboardEvent.DismissError)
 

@@ -1,6 +1,6 @@
 package com.example.androidbasicpostsapiproject.core.ui.state
 
-import com.example.androidbasicpostsapiproject.core.constants.BASE_EMPTY_STRING
+import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
 import com.example.androidbasicpostsapiproject.core.constants.JSON_MEDIA_TYPE
 import com.example.androidbasicpostsapiproject.core.constants.TIME_ERROR_MESSAGE
@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response
@@ -29,8 +30,25 @@ class BaseErrorMapperTest {
 
         val baseError = networkError.toBaseError()
 
-        assertEquals("$ERROR_HTTP_PREFIX 422", baseError.errorTitle)
-        assertEquals("Validation failed!", baseError.errorBody)
+        assertEquals(UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 422"), baseError.errorTitle)
+        assertEquals(UiText.DynamicString(value = "Validation failed!"), baseError.errorBody)
+    }
+
+    @Test
+    fun `toBaseError falls back to default localized title when clean body has blank title`() {
+        val networkError = NetworkResult.Error(
+            code = null,
+            errorTitle = "   ",
+            errorBody = "Unexpected server failure"
+        )
+
+        val baseError = networkError.toBaseError()
+
+        assertEquals(
+            UiText.StringResource(resId = R.string.default_error_title),
+            baseError.errorTitle
+        )
+        assertEquals(UiText.DynamicString(value = "Unexpected server failure"), baseError.errorBody)
     }
 
     @Test
@@ -43,12 +61,12 @@ class BaseErrorMapperTest {
 
         val baseError = networkError.toBaseError()
 
-        assertEquals("$ERROR_HTTP_PREFIX 422", baseError.errorTitle)
-        assertEquals("No image provided!", baseError.errorBody)
+        assertEquals(UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 422"), baseError.errorTitle)
+        assertEquals(UiText.DynamicString(value = "No image provided!"), baseError.errorBody)
     }
 
     @Test
-    fun `toBaseError promotes network exception message to body with empty title fallback`() {
+    fun `toBaseError promotes network exception message to body with default localized title`() {
         val networkError = NetworkResult.Error(
             code = null,
             errorTitle = TIME_ERROR_MESSAGE,
@@ -57,8 +75,11 @@ class BaseErrorMapperTest {
 
         val baseError = networkError.toBaseError()
 
-        assertEquals(BASE_EMPTY_STRING, baseError.errorTitle)
-        assertEquals(TIME_ERROR_MESSAGE, baseError.errorBody)
+        assertEquals(
+            UiText.StringResource(resId = R.string.default_error_title),
+            baseError.errorTitle
+        )
+        assertEquals(UiText.DynamicString(value = TIME_ERROR_MESSAGE), baseError.errorBody)
     }
 
     @Test
@@ -71,8 +92,47 @@ class BaseErrorMapperTest {
 
         val baseError = networkError.toBaseError()
 
-        assertEquals(BASE_EMPTY_STRING, baseError.errorTitle)
-        assertEquals("$ERROR_HTTP_PREFIX 500", baseError.errorBody)
+        assertEquals(
+            UiText.StringResource(resId = R.string.default_error_title),
+            baseError.errorTitle
+        )
+        assertEquals(UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 500"), baseError.errorBody)
+    }
+
+    @Test
+    fun `BaseDialog defaults use localized UiText string resources and omit dismiss button`() {
+        val dialog = BaseDialog(
+            message = UiText.StringResource(resId = R.string.create_post_success_message)
+        )
+
+        assertEquals(
+            UiText.StringResource(resId = R.string.default_notification_title),
+            dialog.title
+        )
+        assertEquals(
+            UiText.StringResource(resId = R.string.create_post_success_message),
+            dialog.message
+        )
+        assertEquals(
+            UiText.StringResource(resId = R.string.btn_accept),
+            dialog.confirmButtonText
+        )
+        assertNull(dialog.dismissButtonText)
+        assertEquals(BaseDialogType.INFO, dialog.type)
+    }
+
+    @Test
+    fun `UiText StringResource compares resource id and format args structurally`() {
+        val first = UiText.StringResource(
+            resId = R.string.post_header_format,
+            args = listOf("Edgar", "10/12/2026")
+        )
+        val second = UiText.StringResource(
+            resId = R.string.post_header_format,
+            args = listOf("Edgar", "10/12/2026")
+        )
+
+        assertEquals(first, second)
     }
 
     @Test

@@ -26,6 +26,7 @@ Este documento contiene la arquitectura, tecnologías, reglas de diseño y el es
   - `GET /feed/post/:postId` -> Retorna el detalle de un post envuelto en `{ message, post }`.
   - `POST /feed/post` -> Creación de post vía `multipart/form-data` enviando `title` (`text/plain`), `content` (`text/plain`) e `image` (`MultipartBody.Part` con `image/png`, `image/jpg` o `image/jpeg`), retornando `{ message, post }`.
   - `PUT /feed/post/:postId` -> Edición de post vía `multipart/form-data` enviando `title` (`text/plain`), `content` (`text/plain`) y, según el caso, `imageUrl` (`text/plain` con la ruta relativa cruda devuelta por el backend para evitar borrado por `clearImage`) o `image` (`MultipartBody.Part` para reemplazar el archivo), retornando `{ message, post }`.
+  - `DELETE /feed/post/:postId` -> Eliminación de post por ID (sin body), eliminando documento e imagen en servidor y retornando `{ message }` (`200 OK`, `404 Not Found` si no existe).
 - **Tráfico HTTP (No seguro):** Habilitado en `AndroidManifest.xml` con `android:usesCleartextTraffic="true"` y permisos `INTERNET` / `ACCESS_NETWORK_STATE`.
 
 ---
@@ -55,9 +56,9 @@ com.example.androidbasicpostsapiproject/
 ├── core/
 │   ├── constants/
 │   │   ├── BaseConstants.kt            # Constantes transversales base (BASE_EMPTY_STRING, patrones de fecha ISO/Display)
-│   │   ├── DataConstants.kt            # Constantes de persistencia/mapeo (endpoints, DTO keys, multipart image part/MIME/límites, fallbacks, POST_TIMEOUT_SECONDS)
-│   │   ├── NetworkConstants.kt         # Constantes de red (BASE_URL, JSON_MEDIA_TYPE, TEXT_PLAIN_MEDIA_TYPE, mensajes de error HTTP)
-│   │   └── UiConstants.kt              # Constantes de UI: dimensiones (Dp), opacidades (alpha), pesos, límites de líneas, preview de imagen, keys de LazyColumn y resultados de navegación
+│       ├── DataConstants.kt            # Constantes de persistencia/mapeo (endpoints CRUD, DTO keys, multipart image part/MIME/límites, fallbacks, POST_TIMEOUT_SECONDS)
+│       ├── NetworkConstants.kt         # Constantes de red (BASE_URL, JSON_MEDIA_TYPE, TEXT_PLAIN_MEDIA_TYPE, HTTP_STATUS_NOT_FOUND, mensajes de error HTTP)
+│       └── UiConstants.kt              # Constantes de UI: dimensiones (Dp), opacidades (alpha), pesos, límites de líneas, preview de imagen, keys de LazyColumn y resultados de navegación
 │   ├── coroutines/
 │   │   └── DispatcherProvider.kt       # Abstracción inyectable de CoroutineDispatchers (IO, Default, Main)
 │   ├── network/
@@ -69,15 +70,16 @@ com.example.androidbasicpostsapiproject/
 │   └── ui/                             # Infraestructura y Clases Base para la Capa UI
 │       ├── screen/
 │       │   ├── BaseContainer.kt        # Scaffold global con TopAppBar temática MessageNode (flecha back opcional, Feed y Logout) e innerPadding
-│       │   ├── BaseNotificationDialog.kt # Componente genérico reutilizable para diálogos emergentes informativos/éxito con onDismiss y onConfirm
-│       │   ├── BaseScreenOverlay.kt    # Overlay reutilizable con CircularProgressIndicator, AlertDialog de error (@StringRes o dinámico) y BaseNotificationDialog
+│       │   ├── BaseNotificationDialog.kt # Componente genérico reutilizable para diálogos de notificación/confirmación (1 o 2 botones, estilo destructivo M3, onDismiss y onConfirm)
+│       │   ├── BaseScreenOverlay.kt    # Overlay reutilizable con CircularProgressIndicator, AlertDialog de error (vía UiText) y BaseNotificationDialog
 │       │   └── ObserveAsEvents.kt      # Helper Composable que colecta Flow respetando Lifecycle.State.STARTED
 │       └── state/
+│           ├── UiText.kt               # Abstracción tipada @Immutable (StringResource con args opcionales y DynamicString) para textos de UI desacoplados de Context
 │           ├── BaseState.kt            # Interfaz BaseState y data class BaseData(isLoading, error, dialog, hasError, hasDialog)
 │           ├── BaseEvent.kt            # Interfaz BaseEvent
 │           ├── BaseEffect.kt           # Interfaz BaseEffect (one-off side effects)
-│           ├── BaseError.kt            # Modelado de errores en UI (errorTitle/Body y *Res, BaseErrorType) y mapper compartido NetworkResult.Error.toBaseError()
-│           ├── BaseDialog.kt           # Modelado genérico de diálogos de notificación (título, mensaje, botón aceptar, @StringRes y BaseDialogType)
+│           ├── BaseError.kt            # Modelado de errores en UI con UiText (errorTitle, errorBody, BaseErrorType) y mapper compartido NetworkResult.Error.toBaseError()
+│           ├── BaseDialog.kt           # Modelado genérico de diálogos con UiText (title, message, confirmButtonText, dismissButtonText?, BaseDialogType: INFO/SUCCESS/CONFIRMATION/DESTRUCTIVE)
 │           └── BaseViewModel.kt        # ViewModel genérico abstracto <S, E, EF> con _uiState, _uiEffects, updateState y sendEffect
 │
 ├── domain/                             # NÚCLEO INDEPENDIENTE (Sin dependencias de Android ni Retrofit)
@@ -91,16 +93,17 @@ com.example.androidbasicpostsapiproject/
 │       ├── GetPostsUseCase.kt          # Caso de uso: Listar posts
 │       ├── GetPostByIdUseCase.kt       # Caso de uso: Consultar detalle de post por ID
 │       ├── CreatePostUseCase.kt        # Caso de uso: Crear post con imagen (PostImageUpload)
-│       └── UpdatePostUseCase.kt        # Caso de uso: Editar post (conservando ruta relativa o reemplazando imagen multipart)
+│       ├── UpdatePostUseCase.kt        # Caso de uso: Editar post (conservando ruta relativa o reemplazando imagen multipart)
+│       └── DeletePostUseCase.kt        # Caso de uso: Eliminar post por ID
 │
 ├── data/                               # IMPLEMENTACIÓN (Acceso a red y fuentes externas)
 │   ├── local/
 │   │   └── AndroidImageContentReader.kt # Implementación Android con ContentResolver (OpenableColumns, inferencia MIME, sanitización de filename y lectura acotada a 10 MB en Dispatchers.IO)
 │   ├── remote/
 │   │   ├── api/
-│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, GET feed/post/{postId}, @Multipart POST feed/post y @Multipart PUT feed/post/{postId})
+│   │   │   └── PostsApiService.kt      # Interfaz de endpoints con Retrofit (GET feed/posts, GET/DELETE feed/post/{postId}, @Multipart POST feed/post y @Multipart PUT feed/post/{postId})
 │   │   ├── model/
-│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, PostDetailResponseDto, CreatorDto, PostDto, CreatePostResponseDto, UpdatePostResponseDto)
+│   │   │   └── PostDto.kt              # DTOs @Serializable con @SerialName (PostsResponseDto, PostDetailResponseDto, CreatorDto, PostDto, CreatePostResponseDto, UpdatePostResponseDto, DeletePostResponseDto)
 │   │   └── datasource/
 │   │       ├── PostRemoteDataSource.kt     # Interface del origen de datos remoto
 │   │       └── PostRemoteDataSourceImpl.kt # Implementación que arma partes multipart (text/plain + imageUrl opcional o MultipartBody.Part "image") e invoca safeApiCall
@@ -112,7 +115,7 @@ com.example.androidbasicpostsapiproject/
 ├── di/                                 # Módulos de Inyección de Dependencias (Koin)
 │   ├── NetworkModule.kt                # DispatcherProvider, Json, HttpLoggingInterceptor (solo DEBUG), OkHttp (connect/read/writeTimeout), Retrofit, PostsApiService
 │   ├── DataModule.kt                   # PostRemoteDataSource, PostRepository, ImageContentReader (AndroidImageContentReader)
-│   ├── DomainModule.kt                 # GetPostsUseCase, GetPostByIdUseCase, CreatePostUseCase, UpdatePostUseCase
+│   ├── DomainModule.kt                 # GetPostsUseCase, GetPostByIdUseCase, CreatePostUseCase, UpdatePostUseCase, DeletePostUseCase
 │   └── UiModule.kt                     # PostsDashboardViewModel, CreatePostViewModel y PostDetailViewModel registrados con viewModelOf
 │
 ├── ui/                                 # Capa de Presentación (Compose)
@@ -137,11 +140,11 @@ com.example.androidbasicpostsapiproject/
 │   │       └── PostDetailEffect.kt     # NavigateBack : BaseEffect
 │   └── dashboard/
 │       ├── screen/
-│       │   └── PostsDashboardScreen.kt # PostsDashboardRoot (Stateful con soporte shouldRefreshPosts) y PostsDashboardScreen (Stateless) + Previews (Light, Dark, Empty)
+│       │   └── PostsDashboardScreen.kt # PostsDashboardRoot (Stateful con soporte shouldRefreshPosts) y PostsDashboardScreen (Stateless con bloqueo de acciones durante carga y diálogo de borrado) + Previews (Light, Dark, Empty, DeleteDialog)
 │       └── state/
-│           ├── PostsDashboardViewModel.kt # Inyecta GetPostsUseCase, hereda de BaseViewModel, cancela fetchPostsJob solapados y usa toBaseError()
-│           ├── PostsDashboardState.kt     # PostsDashboardState(baseData, posts, statusText) : BaseState
-│           ├── PostsDashboardEvent.kt     # LoadPosts, DismissError, OnStatusChange, acciones de post : BaseEvent
+│           ├── PostsDashboardViewModel.kt # Inyecta GetPostsUseCase y DeletePostUseCase, hereda de BaseViewModel, cancela fetchPostsJob solapados, protege deletePostJob (drop-while-active), remueve localmente en 200/404 y usa toBaseError()
+│           ├── PostsDashboardState.kt     # PostsDashboardState(baseData, posts, statusText, pendingDeletePostId) : BaseState
+│           ├── PostsDashboardEvent.kt     # LoadPosts, DismissError, OnStatusChange, acciones de post, ConfirmDeletePost, DismissDeleteDialog : BaseEvent
 │           └── PostsDashboardEffect.kt    # Efectos de navegación y avisos : BaseEffect
 │
 ├── MainActivity.kt                     # Activity principal con enableEdgeToEdge(), PostsApp (Slot API, back arrow en PostDetail y Feed popBackStack) y PostsNavHost
@@ -185,14 +188,15 @@ src/test/.../testing/
      - Todo consumo de `uiEffects` debe hacerse a través del helper `ObserveAsEvents` (`repeatOnLifecycle(Lifecycle.State.STARTED)`).
    - **Manejo de Errores, Diálogos Genéricos y Overlays:**
      - Cada pantalla maneja su propio evento `DismissError` para limpiar `baseData.error = null` en el ViewModel y conectarlo a `onErrorDismiss` de `BaseScreenOverlay`.
-     - Para notificaciones emergentes reutilizables (informativas o de éxito), usar `BaseDialog` en `BaseData.dialog`, renderizado automáticamente por `BaseNotificationDialog` dentro de `BaseScreenOverlay`, exponiendo `onDialogDismiss` (dismiss genérico) y `onDialogConfirm` (acción específica al pulsar Aceptar, por defecto igual a `onDialogDismiss`).
+     - Para notificaciones y confirmaciones emergentes reutilizables (`INFO`, `SUCCESS`, `CONFIRMATION`, `DESTRUCTIVE`), usar `BaseDialog` en `BaseData.dialog`, renderizado automáticamente por `BaseNotificationDialog` dentro de `BaseScreenOverlay`, exponiendo `onDialogDismiss` (cancelación/dismiss genérico) y `onDialogConfirm` (acción específica al confirmar, por defecto igual a `onDialogDismiss`).
+     - Todos los textos visibles transportados en estado de UI (`BaseDialog`, `BaseError`) deben modelarse mediante `UiText` (`UiText.StringResource` para textos fijos/parametrizados en `strings.xml` y `UiText.DynamicString` exclusivamente para textos dinámicos en tiempo de ejecución como respuestas del backend), sin pasar `Context` a ViewModels.
    - **Navegación y Previews:**
      - Utiliza Type-Safe Navigation oficial con destinos `@Serializable`.
      - El `NavHost` es el único que conoce `NavHostController`; las pantallas se comunican con navegación hacia arriba mediante lambdas (*State Hoisting*).
      - `PostsNavHost` **no** instancia ni comparte `ViewModel`s entre destinos; cada `*Root` obtiene su propio `ViewModel` vía `koinViewModel()`. Para devolver resultados entre destinos (ej. recargar el feed tras un diálogo), se usa el patrón oficial con `SavedStateHandle` (`previousBackStackEntry?.savedStateHandle`) observado en `Lifecycle.State.RESUMED` y reseteado al consumirse.
      - Los `@Preview` siguen la guía oficial de Jetpack Compose: previsualizan composables stateless (`*Screen`, `BaseContainer`) o el shell completo (`PostsApp` en `MainActivity.kt` vía Slot API) en funciones `private`, sin instanciar `ViewModel`/Koin ni acoplar datos falsos dentro de `PostsNavHost` o producción.
-8. **Gestión de Textos y Constantes (Strings XML vs Constants Kotlin):**
-   - **Textos de UI visibles para el usuario:** Deben centralizarse en `res/values/strings.xml` y consumirse mediante `stringResource(R.string.xxx)` en los Composables. Esto asegura soporte para internacionalización (i18n), accesibilidad y modificaciones centralizadas de textos en la interfaz.
+8. **Gestión de Textos y Constantes (Strings XML, `UiText` vs Constants Kotlin):**
+   - **Textos de UI visibles para el usuario:** Deben centralizarse en `res/values/strings.xml` y consumirse mediante `stringResource(R.string.xxx)` en los Composables, o vía `UiText.StringResource(resId = R.string.xxx)` cuando se originan en `ViewModel`s o estado de UI (`BaseDialog`, `BaseError`). Reservar `UiText.DynamicString` exclusivamente para mensajes dinámicos de red/runtime. Esto asegura soporte para internacionalización (i18n), accesibilidad y modificaciones centralizadas de textos en la interfaz.
    - **Constantes Técnicas, de Red y Mapeo:** Cadenas de conexión (`BASE_URL`), timeouts, endpoints (`POST_API_ENDPOINT`), nombres de campos en DTOs para `@SerialName` (`POST_ID_DTO`), prefijos de error técnico y valores por defecto en mappers (`DEFAULT_POST_TITLE`) **deben declararse como constantes en Kotlin (`const val`)** dentro del paquete `core/constants/` (`NetworkConstants.kt`, `DataConstants.kt`, etc.).
    - **Independencia de Capas:** Las capas `domain`, `data` y `core/network` **nunca** deben usar `R.string` ni depender del `Context` de Android para obtener textos; deben consumir las constantes de Kotlin para mantener la pureza arquitectónica y facilitar las pruebas unitarias.
 9. **Centralización Estricta de Dimensiones, Colores, Opacidades y Constantes de UI (Cero Magic Numbers):**
@@ -315,11 +319,19 @@ src/test/.../testing/
   - Capa `domain`/`data`/`di`: `UPDATE_POST_API_ENDPOINT`, `UpdatePostResponseDto`, `UpdatePostResponseDto.toDomain()`, `@Multipart @PUT updatePost` en `PostsApiService.kt`, `PostRemoteDataSource(Impl).updatePost` (enviando ruta relativa `imageUrl` cuando no se cambia imagen para evitar `clearImage` en backend, o `MultipartBody.Part` `"image"` al reemplazar), `PostRepository(Impl).updatePost`, `UpdatePostUseCase` registrado con `factoryOf` en `DomainModule.kt`.
   - Capa `ui/create`: soporte dual Crear/Editar en `CreatePostState` (`isEditMode`, `hasChanges` con `trim()` integrado en `isSubmitEnabled`, `displayedImageModel`, `displayedImageName`, `isLoadingInitialPost`, `hasLoadError`), evento `RetryLoadPost`, `CreatePostViewModel` (precarga vía `GetPostByIdUseCase`, lectura de `postId` desde `SavedStateHandle`, botón UPDATE deshabilitado sin llamada HTTP cuando `!hasChanges`, preservación de `existingImageUrl` ante selección inválida) y `CreatePostScreen` (título/botón dinámicos, sección inline de error recuperable, hint de imagen actual y 3 nuevas `@Preview` privadas para modo edición).
   - Ampliación de pruebas unitarias en `PostMapperTest`, `PostRepositoryImplTest`, `CreatePostStateTest` y `CreatePostViewModelTest` (55 pruebas pasando).
+- [x] **Implementación del Flujo de Eliminación de Post (`DELETE /feed/post/:postId`) y Alerta Genérica de Confirmación:**
+  - Extensión de `BaseDialog` (`BaseDialogType.CONFIRMATION` / `DESTRUCTIVE` y botón opcional de cancelación) y `BaseNotificationDialog` (soporte de 2 botones con estilo destructivo Material 3 y preview `BaseNotificationDialogDestructivePreview`).
+  - Integración completa del endpoint `DELETE /feed/post/{postId}` en `DataConstants` (`DELETE_POST_API_ENDPOINT`), `NetworkConstants` (`HTTP_STATUS_NOT_FOUND`), `PostDto` (`DeletePostResponseDto`), `PostsApiService`, `PostRemoteDataSource(Impl)`, `PostRepository(Impl)`, `DeletePostUseCase` y `DomainModule`.
+  - Flujo en `PostsDashboardViewModel` y `PostsDashboardScreen`: confirmación obligatoria destructiva antes de borrar, guardia *drop-while-active* (`deletePostJob`) y bloqueo de acciones (`isActionsEnabled`) durante carga, remoción local inmediata en `200 OK` (con transición automática a `EmptyPostsSection`), y limpieza local de elemento obsoleto ante `404 Not Found`.
+  - Pruebas unitarias ampliadas en `PostRepositoryImplTest` y creadas en `DeletePostUseCaseTest` y `PostsDashboardViewModelTest` (67 pruebas pasando).
+- [x] **Refactorización Global a `UiText` en `BaseDialog` y `BaseError`:**
+  - Creación de `core/ui/state/UiText.kt` (`@Immutable sealed interface UiText` con `StringResource(resId, args)` y `DynamicString(value)` + `@Composable fun asString()`).
+  - Migración de `BaseDialog`, `BaseError` (y `NetworkResult.Error.toBaseError()`), `BaseNotificationDialog`, `BaseScreenOverlay`, `CreatePostViewModel`, `PostsDashboardViewModel` y previews/tests unitarios (`BaseErrorMapperTest`, `CreatePostViewModelTest`, `PostsDashboardViewModelTest`), eliminando pares duplicados de propiedades `campo` / `campoRes`.
 
 ---
 
 ## 7. Próximos Pasos Sugeridos (Para el siguiente Chat)
-1. **Integración de Eliminación de Post:**
-   - Definir endpoint `DELETE /feed/post/{postId}` en `PostsApiService` y `DeletePostUseCase`.
-2. **Cobertura de Pruebas Unitarias Restante:**
-   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `UpdatePostUseCase`, `PostsDashboardViewModel` y `PostDetailViewModel` utilizando `MainDispatcherRule` y `kotlinx-coroutines-test`.
+1. **Cobertura de Pruebas Unitarias Restante:**
+   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `UpdatePostUseCase` y `PostDetailViewModel` utilizando `MainDispatcherRule` y `kotlinx-coroutines-test`.
+2. **Funcionalidades Futuras del Backend (cuando estén disponibles):**
+   - Integración de actualización de status (`UpdateStatusClick`), paginación del feed y autenticación JWT.

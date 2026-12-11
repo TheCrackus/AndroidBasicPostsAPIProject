@@ -1,6 +1,6 @@
 package com.example.androidbasicpostsapiproject.core.ui.state
 
-import androidx.annotation.StringRes
+import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.BASE_EMPTY_STRING
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
@@ -16,21 +16,18 @@ enum class BaseErrorType {
 /**
  * UI-ready representation of an error displayed inside an error dialog.
  *
- * Supports both localized string resource IDs (`*Res`) and runtime text values. When a resource ID
- * is provided, it takes precedence over the corresponding raw string.
+ * Uses [UiText] so local validation/UI errors resolve through `strings.xml`
+ * ([UiText.StringResource]) while server-originated messages are represented explicitly as
+ * [UiText.DynamicString].
  *
- * @property errorTitle Short summary shown as the dialog title (falls back to a localized default
- * resource if blank).
+ * @property errorTitle Short summary shown as the dialog title (defaults to
+ * `R.string.default_error_title`).
  * @property errorBody Detailed error description shown in the dialog body.
- * @property errorTitleRes Optional localized string resource ID for the dialog title.
- * @property errorBodyRes Optional localized string resource ID for the dialog body.
  * @property type Classification of the error for custom presentation or recovery behavior.
  */
 data class BaseError(
-    val errorTitle: String = BASE_EMPTY_STRING,
-    val errorBody: String = BASE_EMPTY_STRING,
-    @param:StringRes val errorTitleRes: Int? = null,
-    @param:StringRes val errorBodyRes: Int? = null,
+    val errorTitle: UiText = UiText.StringResource(resId = R.string.default_error_title),
+    val errorBody: UiText = UiText.DynamicString(value = BASE_EMPTY_STRING),
     val type: BaseErrorType = BaseErrorType.GENERIC
 )
 
@@ -40,10 +37,12 @@ data class BaseError(
  *
  * Mapping rules:
  * - If [NetworkResult.Error.errorBody] is non-blank and does not look like a raw JSON payload
- *   (`{...}` or `[...]`), preserves [NetworkResult.Error.errorTitle] and [NetworkResult.Error.errorBody].
+ *   (`{...}` or `[...]`), preserves [NetworkResult.Error.errorTitle] (falling back to
+ *   `R.string.default_error_title` if blank) and [NetworkResult.Error.errorBody].
  * - Otherwise, promotes the human-readable [NetworkResult.Error.errorTitle] into
  *   [BaseError.errorBody] and derives an HTTP status title (`"Error HTTP <code>"`) when available
- *   without duplicating identical title and body strings.
+ *   without duplicating identical title and body strings (falling back to
+ *   `R.string.default_error_title`).
  */
 fun NetworkResult.Error.toBaseError(): BaseError {
     val parsedTitle = errorTitle?.trim().orEmpty()
@@ -51,21 +50,30 @@ fun NetworkResult.Error.toBaseError(): BaseError {
     val isRawJsonBody = rawBody.startsWith(prefix = "{") || rawBody.startsWith(prefix = "[")
 
     if (rawBody.isNotEmpty() && !isRawJsonBody) {
+        val resolvedTitle = if (parsedTitle.isNotEmpty()) {
+            UiText.DynamicString(value = parsedTitle)
+        } else {
+            UiText.StringResource(resId = R.string.default_error_title)
+        }
+
         return BaseError(
-            errorTitle = parsedTitle,
-            errorBody = rawBody
+            errorTitle = resolvedTitle,
+            errorBody = UiText.DynamicString(value = rawBody)
         )
     }
 
     val httpTitle = code?.let { "$ERROR_HTTP_PREFIX $it" }.orEmpty()
-    val resolvedTitle = if (httpTitle.isNotEmpty() && !httpTitle.equals(other = parsedTitle, ignoreCase = true)) {
-        httpTitle
+
+    val resolvedTitle = if (
+        httpTitle.isNotEmpty() && !httpTitle.equals(other = parsedTitle, ignoreCase = true)
+    ) {
+        UiText.DynamicString(value = httpTitle)
     } else {
-        BASE_EMPTY_STRING
+        UiText.StringResource(resId = R.string.default_error_title)
     }
 
     return BaseError(
         errorTitle = resolvedTitle,
-        errorBody = parsedTitle
+        errorBody = UiText.DynamicString(value = parsedTitle)
     )
 }

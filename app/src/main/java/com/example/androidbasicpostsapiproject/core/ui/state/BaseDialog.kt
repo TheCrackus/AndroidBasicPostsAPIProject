@@ -1,6 +1,6 @@
 package com.example.androidbasicpostsapiproject.core.ui.state
 
-import androidx.annotation.StringRes
+import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.BASE_EMPTY_STRING
 import com.example.androidbasicpostsapiproject.core.ui.screen.BaseNotificationDialog
 
@@ -24,31 +24,21 @@ enum class BaseDialogType {
  * UI-ready representation of a generic notification or confirmation dialog that can be displayed
  * on any screen.
  *
- * Supports both localized string resource IDs (`*Res`) and runtime text values. When a resource ID
- * is provided, it takes precedence over the corresponding raw string; if neither is provided for
- * title or confirm label, the dialog composable falls back to default localized strings. When both
- * [dismissButtonTextRes] and [dismissButtonText] are absent/empty, the dialog renders only the
- * confirm button to remain backwards-compatible with single-button notices.
+ * Uses [UiText] for all user-visible labels so static copy is strongly typed as
+ * [UiText.StringResource] while still allowing runtime [UiText.DynamicString] content when needed.
+ * When [dismissButtonText] is `null`, the dialog renders only the confirm button to preserve
+ * single-button notice behavior.
  *
- * @property title Raw dialog title used when [titleRes] is `null`.
- * @property message Raw dialog body used when [messageRes] is `null`.
- * @property confirmButtonText Raw confirm button label used when [confirmButtonTextRes] is `null`.
- * @property dismissButtonText Raw optional cancel/dismiss button label used when
- * [dismissButtonTextRes] is `null`.
- * @property titleRes Optional string resource ID for the dialog title.
- * @property messageRes Optional string resource ID for the dialog message body.
- * @property confirmButtonTextRes Optional string resource ID for the confirm button label.
- * @property dismissButtonTextRes Optional string resource ID for the cancel/dismiss button label.
+ * @property title Localized or dynamic dialog title (defaults to `R.string.default_notification_title`).
+ * @property message Localized or dynamic dialog message body.
+ * @property confirmButtonText Localized or dynamic confirm button label (defaults to `R.string.btn_accept`).
+ * @property dismissButtonText Optional localized or dynamic cancel/dismiss button label.
  * @property type Semantic category of the dialog controlling button presentation.
  */
 data class BaseDialog(
-    val title: String = BASE_EMPTY_STRING,
-    val message: String = BASE_EMPTY_STRING,
-    val confirmButtonText: String = BASE_EMPTY_STRING,
-    val dismissButtonText: String = BASE_EMPTY_STRING,
-    @param:StringRes val titleRes: Int? = null,
-    @param:StringRes val messageRes: Int? = null,
-    @param:StringRes val confirmButtonTextRes: Int? = null,
-    @param:StringRes val dismissButtonTextRes: Int? = null,
+    val title: UiText = UiText.StringResource(resId = R.string.default_notification_title),
+    val message: UiText = UiText.DynamicString(value = BASE_EMPTY_STRING),
+    val confirmButtonText: UiText = UiText.StringResource(resId = R.string.btn_accept),
+    val dismissButtonText: UiText? = null,
     val type: BaseDialogType = BaseDialogType.INFO
 )

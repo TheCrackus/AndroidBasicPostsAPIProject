@@ -8,6 +8,7 @@ import com.example.androidbasicpostsapiproject.core.ui.state.BaseData
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialog
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseViewModel
+import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.core.ui.state.toBaseError
 import com.example.androidbasicpostsapiproject.domain.usecase.DeletePostUseCase
 import com.example.androidbasicpostsapiproject.domain.usecase.GetPostsUseCase
@@ -148,10 +149,10 @@ class PostsDashboardViewModel(
             copy(
                 baseData = baseData.copy(
                     dialog = BaseDialog(
-                        titleRes = R.string.delete_post_dialog_title,
-                        messageRes = R.string.delete_post_dialog_message,
-                        confirmButtonTextRes = R.string.btn_delete_post_confirm,
-                        dismissButtonTextRes = R.string.btn_delete_post_cancel,
+                        title = UiText.StringResource(resId = R.string.delete_post_dialog_title),
+                        message = UiText.StringResource(resId = R.string.delete_post_dialog_message),
+                        confirmButtonText = UiText.StringResource(resId = R.string.btn_delete_post_confirm),
+                        dismissButtonText = UiText.StringResource(resId = R.string.btn_delete_post_cancel),
                         type = BaseDialogType.DESTRUCTIVE
                     )
                 ),
