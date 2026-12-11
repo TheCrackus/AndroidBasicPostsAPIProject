@@ -2,6 +2,7 @@ package com.example.androidbasicpostsapiproject.data.remote.datasource
 
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.DeletePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
@@ -27,4 +28,8 @@ interface PostRemoteDataSource {
         existingImageUrl: String?,
         newImage: PostImageUpload?
     ): NetworkResult<UpdatePostResponseDto>
+
+    suspend fun deletePost(
+        postId: String
+    ): NetworkResult<DeletePostResponseDto>
 }

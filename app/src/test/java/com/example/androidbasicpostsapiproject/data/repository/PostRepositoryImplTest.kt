@@ -7,6 +7,7 @@ import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.remote.datasource.PostRemoteDataSource
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatorDto
+import com.example.androidbasicpostsapiproject.data.remote.model.DeletePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
@@ -400,6 +401,102 @@ class PostRepositoryImplTest {
         assertEquals(error404, emissions404[1])
     }
 
+    @Test
+    fun `deletePost emits error without hitting remote source when postId is blank`() = runTest {
+        var remoteCalled = false
+        val fakeRemote = FakePostRemoteDataSource(
+            onDeletePost = {
+                remoteCalled = true
+                NetworkResult.Success(data = DeletePostResponseDto(message = "Post was deleted successfully"))
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.deletePost(postId = "   ").toList()
+
+        assertFalse(remoteCalled)
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        val error = emissions[1] as NetworkResult.Error
+        assertEquals(EMPTY_RESPONSE_ERROR_TITLE, error.errorTitle)
+    }
+
+    @Test
+    fun `deletePost emits loading then success unit when remote returns 200 OK`() = runTest {
+        var capturedPostId: String? = null
+        val fakeRemote = FakePostRemoteDataSource(
+            onDeletePost = { postId ->
+                capturedPostId = postId
+                NetworkResult.Success(
+                    data = DeletePostResponseDto(
+                        message = "Post was deleted successfully"
+                    )
+                )
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.deletePost(postId = "post-delete-1").toList()
+
+        assertEquals("post-delete-1", capturedPostId)
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        val success = emissions[1] as NetworkResult.Success
+        assertEquals(Unit, success.data)
+    }
+
+    @Test
+    fun `deletePost propagates 404, 500, and network errors from remote source`() = runTest {
+        val error404 = NetworkResult.Error(
+            code = 404,
+            errorTitle = "Could not found the post!",
+            errorBody = "{\"message\":\"Could not found the post!\"}"
+        )
+        val error500 = NetworkResult.Error(
+            code = 500,
+            errorTitle = "Internal Server Error",
+            errorBody = "{\"message\":\"Cast to ObjectId failed\"}"
+        )
+        val networkError = NetworkResult.Error(
+            errorTitle = "Sin conexión con el servidor: Verifica que Node.js esté corriendo"
+        )
+
+        val repo404 = PostRepositoryImpl(
+            remoteDataSource = FakePostRemoteDataSource(onDeletePost = { error404 }),
+            dispatchers = testDispatcherProvider()
+        )
+        val repo500 = PostRepositoryImpl(
+            remoteDataSource = FakePostRemoteDataSource(onDeletePost = { error500 }),
+            dispatchers = testDispatcherProvider()
+        )
+        val repoNetwork = PostRepositoryImpl(
+            remoteDataSource = FakePostRemoteDataSource(onDeletePost = { networkError }),
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions404 = repo404.deletePost(postId = "missing-id").toList()
+        val emissions500 = repo500.deletePost(postId = "invalid-id").toList()
+        val emissionsNetwork = repoNetwork.deletePost(postId = "post-1").toList()
+
+        assertEquals(2, emissions404.size)
+        assertTrue(emissions404[0] is NetworkResult.Loading)
+        assertEquals(error404, emissions404[1])
+
+        assertEquals(2, emissions500.size)
+        assertTrue(emissions500[0] is NetworkResult.Loading)
+        assertEquals(error500, emissions500[1])
+
+        assertEquals(2, emissionsNetwork.size)
+        assertTrue(emissionsNetwork[0] is NetworkResult.Loading)
+        assertEquals(networkError, emissionsNetwork[1])
+    }
+
     private class FakePostRemoteDataSource(
         private val onGetPostById: suspend (String) -> NetworkResult<PostDetailResponseDto> = {
             NetworkResult.Success(data = PostDetailResponseDto())
@@ -409,6 +506,9 @@ class PostRepositoryImplTest {
         },
         private val onUpdatePost: suspend (String, String, String, String?, PostImageUpload?) -> NetworkResult<UpdatePostResponseDto> = { _, _, _, _, _ ->
             NetworkResult.Success(data = UpdatePostResponseDto())
+        },
+        private val onDeletePost: suspend (String) -> NetworkResult<DeletePostResponseDto> = {
+            NetworkResult.Success(data = DeletePostResponseDto())
         }
     ) : PostRemoteDataSource {
         override suspend fun getPosts(): NetworkResult<PostsResponseDto> =
@@ -432,5 +532,8 @@ class PostRepositoryImplTest {
             newImage: PostImageUpload?
         ): NetworkResult<UpdatePostResponseDto> =
             onUpdatePost(postId, title, content, existingImageUrl, newImage)
+
+        override suspend fun deletePost(postId: String): NetworkResult<DeletePostResponseDto> =
+            onDeletePost(postId)
     }
 }

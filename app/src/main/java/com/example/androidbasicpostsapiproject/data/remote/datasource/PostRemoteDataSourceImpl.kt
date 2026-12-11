@@ -7,6 +7,7 @@ import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.network.safeApiCall
 import com.example.androidbasicpostsapiproject.data.remote.api.PostsApiService
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.DeletePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
@@ -121,6 +122,17 @@ class PostRemoteDataSourceImpl(
                 imageUrl = imageUrlRequestBody,
                 image = imagePart
             )
+        }
+    }
+
+    override suspend fun deletePost(
+        postId: String
+    ): NetworkResult<DeletePostResponseDto> {
+        return safeApiCall(
+            dispatcher = dispatchers.io,
+            json = json
+        ) {
+            apiService.deletePost(postId = postId)
         }
     }
 }

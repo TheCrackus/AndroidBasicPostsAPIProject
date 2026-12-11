@@ -26,6 +26,11 @@ data class UpdatePostResponseDto(
 )
 
 @Serializable
+data class DeletePostResponseDto(
+    @SerialName(value = POST_RESPONSE_MESSAGE_DTO) val message: String? = null
+)
+
+@Serializable
 data class PostDetailResponseDto(
     @SerialName(value = POST_RESPONSE_MESSAGE_DTO) val message: String? = null,
     @SerialName(value = POST_RESPONSE_DATA_DTO) val post: PostDto? = null

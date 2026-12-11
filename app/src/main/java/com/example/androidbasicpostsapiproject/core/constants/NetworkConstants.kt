@@ -4,6 +4,8 @@ const val EMPTY_RESPONSE_ERROR_TITLE = "Empty response"
 
 const val ERROR_HTTP_PREFIX = "Error HTTP"
 
+const val HTTP_STATUS_NOT_FOUND = 404
+
 const val TIME_ERROR_MESSAGE = "Tiempo de espera agotado al conectar con el servidor Node.js."
 
 const val NO_SERVER_CONNECTION_PREFIX = "Sin conexión con el servidor:"

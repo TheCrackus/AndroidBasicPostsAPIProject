@@ -606,5 +606,8 @@ class CreatePostViewModelTest {
             existingImageUrl: String?,
             newImage: PostImageUpload?
         ): Flow<NetworkResult<Post>> = onUpdatePost(postId, title, content, existingImageUrl, newImage)
+
+        override fun deletePost(postId: String): Flow<NetworkResult<Unit>> =
+            flow { emit(value = NetworkResult.Success(data = Unit)) }
     }
 }

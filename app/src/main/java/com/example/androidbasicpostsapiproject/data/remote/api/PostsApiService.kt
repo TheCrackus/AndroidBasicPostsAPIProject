@@ -1,6 +1,7 @@
 package com.example.androidbasicpostsapiproject.data.remote.api
 
 import com.example.androidbasicpostsapiproject.core.constants.CREATE_POST_API_ENDPOINT
+import com.example.androidbasicpostsapiproject.core.constants.DELETE_POST_API_ENDPOINT
 import com.example.androidbasicpostsapiproject.core.constants.POST_API_ENDPOINT
 import com.example.androidbasicpostsapiproject.core.constants.POST_CONTENT_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_DETAIL_API_ENDPOINT
@@ -9,12 +10,14 @@ import com.example.androidbasicpostsapiproject.core.constants.POST_IMAGE_URL_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_TITLE_DTO
 import com.example.androidbasicpostsapiproject.core.constants.UPDATE_POST_API_ENDPOINT
 import com.example.androidbasicpostsapiproject.data.remote.model.CreatePostResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.DeletePostResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostDetailResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.Response
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
@@ -66,4 +69,15 @@ interface PostsApiService {
         @Part(value = POST_IMAGE_URL_DTO) imageUrl: RequestBody? = null,
         @Part image: MultipartBody.Part? = null
     ): Response<UpdatePostResponseDto>
+
+    /**
+     * Deletes an existing post and removes its associated image file on the server.
+     *
+     * @param postId Unique identifier of the post to delete.
+     * @return Retrofit [Response] containing [DeletePostResponseDto] on `200 OK`.
+     */
+    @DELETE(DELETE_POST_API_ENDPOINT)
+    suspend fun deletePost(
+        @Path(value = POST_ID_PATH_PARAM) postId: String
+    ): Response<DeletePostResponseDto>
 }

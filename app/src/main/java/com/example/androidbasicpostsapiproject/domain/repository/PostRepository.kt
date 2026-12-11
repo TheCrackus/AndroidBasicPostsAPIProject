@@ -59,4 +59,13 @@ interface PostRepository {
         existingImageUrl: String?,
         newImage: PostImageUpload?
     ): Flow<NetworkResult<Post>>
+
+    /**
+     * Deletes an existing [Post] by its unique identifier as a cold [Flow] emitting
+     * [NetworkResult.Loading] followed by either [NetworkResult.Success] with [Unit] or
+     * [NetworkResult.Error].
+     *
+     * @param postId Unique identifier of the post to delete.
+     */
+    fun deletePost(postId: String): Flow<NetworkResult<Unit>>
 }

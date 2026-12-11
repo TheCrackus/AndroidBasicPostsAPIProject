@@ -56,6 +56,9 @@ import com.example.androidbasicpostsapiproject.core.constants.SPACING_SMALL
 import com.example.androidbasicpostsapiproject.core.constants.WEIGHT_FILL
 import com.example.androidbasicpostsapiproject.core.ui.screen.BaseScreenOverlay
 import com.example.androidbasicpostsapiproject.core.ui.screen.ObserveAsEvents
+import com.example.androidbasicpostsapiproject.core.ui.state.BaseData
+import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialog
+import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.core.utils.formatPostDate
 import com.example.androidbasicpostsapiproject.domain.model.Creator
 import com.example.androidbasicpostsapiproject.domain.model.Post
@@ -141,6 +144,16 @@ fun PostsDashboardScreen(
             onAction(
                 PostsDashboardEvent.DismissError
             )
+        },
+        onDialogDismiss = {
+            onAction(
+                PostsDashboardEvent.DismissDeleteDialog
+            )
+        },
+        onDialogConfirm = {
+            onAction(
+                PostsDashboardEvent.ConfirmDeletePost
+            )
         }
     ) {
         LazyColumn(
@@ -201,6 +214,7 @@ fun PostsDashboardScreen(
                 ) { _, post ->
                     PostItemCard(
                         post = post,
+                        isActionsEnabled = !uiState.baseData.isLoading,
                         onViewClick = {
                             onAction(
                                 PostsDashboardEvent.ViewPostClick(
@@ -319,7 +333,8 @@ private fun PostItemCard(
     onViewClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isActionsEnabled: Boolean = true
 ) {
     val creatorName = post.creator?.name ?: stringResource(id = R.string.default_post_creator)
 
@@ -367,30 +382,45 @@ private fun PostItemCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onViewClick) {
+                TextButton(
+                    onClick = onViewClick,
+                    enabled = isActionsEnabled,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
                     Text(
                         text = stringResource(id = R.string.btn_view_post),
-                        color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
 
                 Spacer(modifier = Modifier.width(width = SPACING_SMALL))
 
-                TextButton(onClick = onEditClick) {
+                TextButton(
+                    onClick = onEditClick,
+                    enabled = isActionsEnabled,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
                     Text(
                         text = stringResource(id = R.string.btn_edit_post),
-                        color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
 
                 Spacer(modifier = Modifier.width(width = SPACING_SMALL))
 
-                TextButton(onClick = onDeleteClick) {
+                TextButton(
+                    onClick = onDeleteClick,
+                    enabled = isActionsEnabled,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
                     Text(
                         text = stringResource(id = R.string.btn_delete_post),
-                        color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -504,6 +534,41 @@ private fun PostsDashboardEmptyPreview() {
             uiState = PostsDashboardState(
                 statusText = BASE_EMPTY_STRING,
                 posts = emptyList()
+            ),
+            onAction = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PostsDashboardDeleteDialogPreview() {
+    AndroidBasicPostsAPIProjectTheme {
+        PostsDashboardScreen(
+            uiState = PostsDashboardState(
+                baseData = BaseData(
+                    dialog = BaseDialog(
+                        titleRes = R.string.delete_post_dialog_title,
+                        messageRes = R.string.delete_post_dialog_message,
+                        confirmButtonTextRes = R.string.btn_delete_post_confirm,
+                        dismissButtonTextRes = R.string.btn_delete_post_cancel,
+                        type = BaseDialogType.DESTRUCTIVE
+                    )
+                ),
+                statusText = BASE_EMPTY_STRING,
+                posts = listOf(
+                    Post(
+                        id = "1",
+                        title = "First Post",
+                        content = "This is the first post created in the system!",
+                        imageUrl = null,
+                        creator = Creator(
+                            name = "Edgar"
+                        ),
+                        createdAt = "2026-11-18T10:00:00.000Z"
+                    )
+                ),
+                pendingDeletePostId = "1"
             ),
             onAction = {}
         )

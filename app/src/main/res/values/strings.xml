@@ -21,6 +21,10 @@
     <string name="btn_reload_posts">Cargar posts</string>
     <string name="default_post_creator">Anónimo</string>
     <string name="invalid_post_date">Invalid Date</string>
+    <string name="delete_post_dialog_title">Eliminar post</string>
+    <string name="delete_post_dialog_message">¿Estás seguro de que deseas eliminar este post? Esta acción no se puede deshacer.</string>
+    <string name="btn_delete_post_confirm">Eliminar</string>
+    <string name="btn_delete_post_cancel">Cancelar</string>
 
     <!-- UI Elements for Create Post -->
     <string name="create_post_title">New Post</string>

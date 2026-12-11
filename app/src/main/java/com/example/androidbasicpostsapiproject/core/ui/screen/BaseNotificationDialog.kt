@@ -2,8 +2,10 @@ package com.example.androidbasicpostsapiproject.core.ui.screen
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -13,16 +15,18 @@ import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.ui.theme.AndroidBasicPostsAPIProjectTheme
 
 /**
- * Reusable Material 3 notification dialog for displaying informational or success messages on any
- * screen.
+ * Reusable Material 3 dialog for displaying informational notices, success messages, or two-button
+ * confirmation/destructive prompts on any screen.
  *
  * Resolves localized string resource IDs from [dialog] when provided, falling back to raw text
- * fields or default app string resources. Separates [onDismiss] (dismiss request) from [onConfirm]
- * (confirm button tap, defaulting to [onDismiss]) so callers can optionally attach follow-up
- * actions such as navigating back after acknowledging the dialog.
+ * fields or default app string resources. When a dismiss button label is supplied, renders a
+ * secondary [TextButton] wired to [onDismiss]; otherwise omits the dismiss button to preserve
+ * single-button notice behavior. For [BaseDialogType.DESTRUCTIVE], styles the confirm button with
+ * Material 3 error container and content colors.
  *
- * @param dialog Immutable [BaseDialog] payload describing title, message, and confirm label.
- * @param onDismiss Callback invoked when the dialog is dismissed (outside tap or back press).
+ * @param dialog Immutable [BaseDialog] payload describing title, message, labels, and type.
+ * @param onDismiss Callback invoked when the dialog is dismissed (cancel button, outside tap, or
+ * back press).
  * @param onConfirm Callback invoked when the user taps the confirm button.
  */
 @Composable
@@ -40,6 +44,18 @@ fun BaseNotificationDialog(
     val resolvedConfirmLabel = dialog.confirmButtonTextRes?.let { stringResource(id = it) }
         ?: dialog.confirmButtonText.ifEmpty { stringResource(id = R.string.btn_accept) }
 
+    val resolvedDismissLabel = dialog.dismissButtonTextRes?.let { stringResource(id = it) }
+        ?: dialog.dismissButtonText.takeIf { it.isNotEmpty() }
+
+    val confirmButtonColors = if (dialog.type == BaseDialogType.DESTRUCTIVE) {
+        ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError
+        )
+    } else {
+        ButtonDefaults.buttonColors()
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -56,8 +72,22 @@ fun BaseNotificationDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
+        dismissButton = resolvedDismissLabel?.let { dismissLabel ->
+            {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = dismissLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            Button(
+                onClick = onConfirm,
+                colors = confirmButtonColors
+            ) {
                 Text(
                     text = resolvedConfirmLabel,
                     style = MaterialTheme.typography.labelLarge
@@ -79,6 +109,24 @@ private fun BaseNotificationDialogPreview() {
                 type = BaseDialogType.SUCCESS
             ),
             onDismiss = {}
+        )
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun BaseNotificationDialogDestructivePreview() {
+    AndroidBasicPostsAPIProjectTheme {
+        BaseNotificationDialog(
+            dialog = BaseDialog(
+                titleRes = R.string.delete_post_dialog_title,
+                messageRes = R.string.delete_post_dialog_message,
+                confirmButtonTextRes = R.string.btn_delete_post_confirm,
+                dismissButtonTextRes = R.string.btn_delete_post_cancel,
+                type = BaseDialogType.DESTRUCTIVE
+            ),
+            onDismiss = {},
+            onConfirm = {}
         )
     }
 }

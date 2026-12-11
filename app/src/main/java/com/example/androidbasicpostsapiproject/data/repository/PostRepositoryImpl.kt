@@ -55,6 +55,7 @@ class PostRepositoryImpl(
                     errorTitle = EMPTY_RESPONSE_ERROR_TITLE
                 )
             )
+
             return@flow
         }
 
@@ -127,6 +128,7 @@ class PostRepositoryImpl(
                     errorTitle = EMPTY_RESPONSE_ERROR_TITLE
                 )
             )
+
             return@flow
         }
 
@@ -142,6 +144,34 @@ class PostRepositoryImpl(
             is NetworkResult.Success -> emit(
                 value = NetworkResult.Success(
                     data = result.data.toDomain()
+                )
+            )
+
+            is NetworkResult.Error -> emit(
+                value = result
+            )
+
+            is NetworkResult.Loading -> Unit
+        }
+    }.flowOn(context = dispatchers.io)
+
+    override fun deletePost(postId: String): Flow<NetworkResult<Unit>> = flow {
+        emit(value = NetworkResult.Loading)
+
+        if (postId.isBlank()) {
+            emit(
+                value = NetworkResult.Error(
+                    errorTitle = EMPTY_RESPONSE_ERROR_TITLE
+                )
+            )
+
+            return@flow
+        }
+
+        when (val result = remoteDataSource.deletePost(postId = postId)) {
+            is NetworkResult.Success -> emit(
+                value = NetworkResult.Success(
+                    data = Unit
                 )
             )
 
