@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,13 +69,22 @@ import org.koin.androidx.compose.koinViewModel
  *
  * @param viewModel Feature ViewModel scoped to this navigation destination.
  * @param onNavigateBack Callback invoked when the screen requests navigating back to the feed.
+ * @param onMarkFeedStale Callback invoked when the requested post returns `404 Not Found` so the
+ * dashboard refreshes automatically once resumed regardless of how the user navigates back.
  */
 @Composable
 fun PostDetailRoot(
     viewModel: PostDetailViewModel = koinViewModel(),
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: () -> Unit = {},
+    onMarkFeedStale: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(key1 = uiState.shouldRefreshFeedOnExit) {
+        if (uiState.shouldRefreshFeedOnExit) {
+            onMarkFeedStale()
+        }
+    }
 
     ObserveAsEvents(
         flow = viewModel.uiEffects

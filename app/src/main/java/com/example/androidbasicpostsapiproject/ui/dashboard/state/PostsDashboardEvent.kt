@@ -13,4 +13,6 @@ sealed interface PostsDashboardEvent : BaseEvent {
     data class DeletePostClick(val postId: String) : PostsDashboardEvent
     data object ConfirmDeletePost : PostsDashboardEvent
     data object DismissDeleteDialog : PostsDashboardEvent
+    data object PreviousPageClick : PostsDashboardEvent
+    data object NextPageClick : PostsDashboardEvent
 }

@@ -3,6 +3,7 @@ package com.example.androidbasicpostsapiproject.ui.dashboard.state
 import androidx.lifecycle.viewModelScope
 import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
+import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseData
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialog
@@ -18,14 +19,15 @@ import kotlinx.coroutines.launch
 /**
  * ViewModel for the posts dashboard screen following the [BaseViewModel] UDF/MVI contract.
  *
- * Automatically triggers [PostsDashboardEvent.LoadPosts] on initialization, cancels any in-flight
- * [fetchPostsJob] before starting a new reload (*last-one-wins* for idempotent reads), coordinates
- * two-step post deletion with a destructive [BaseDialog] confirmation, guards delete execution
- * with *drop-while-active* concurrency via [deletePostJob] (never cancelling an in-flight DELETE),
- * removes deleted or `404 Not Found` posts locally without redundant feed refetches, and maps
- * network failures via [toBaseError] so raw JSON payloads never leak into error dialogs.
+ * Automatically triggers [PostsDashboardEvent.LoadPosts] on initialization, manages paginated feed
+ * navigation (`currentPage` / `totalItems`) with *last-one-wins* concurrency via [fetchPostsJob]
+ * (preserving the active page on errors and clamping out-of-range pages automatically), coordinates
+ * two-step post deletion with a destructive [BaseDialog] confirmation guarded by *drop-while-active*
+ * concurrency via [deletePostJob], resynchronizes server offsets after `200 OK` deletions (stepping
+ * back when the last item of a page `> 1` is removed) or upon [PostsDashboardEvent.DismissError]
+ * following a `404 Not Found` deletion, and maps network failures via [toBaseError].
  *
- * @param getPostsUseCase Domain use case used to stream posts from the repository.
+ * @param getPostsUseCase Domain use case used to stream paginated posts from the repository.
  * @param deletePostUseCase Domain use case used to delete a confirmed post.
  */
 class PostsDashboardViewModel(
@@ -36,6 +38,7 @@ class PostsDashboardViewModel(
 ) {
     private var fetchPostsJob: Job? = null
     private var deletePostJob: Job? = null
+    private var pendingResyncAfterError: Boolean = false
 
     init {
         onAction(
@@ -46,9 +49,25 @@ class PostsDashboardViewModel(
     override fun onAction(event: PostsDashboardEvent) {
         when (event) {
             PostsDashboardEvent.LoadPosts ->
-                fetchPosts()
+                fetchPosts(page = uiState.value.currentPage)
 
-            PostsDashboardEvent.DismissError ->
+            PostsDashboardEvent.PreviousPageClick -> {
+                val currentState = uiState.value
+
+                if (!currentState.baseData.isLoading && currentState.hasPreviousPage) {
+                    fetchPosts(page = currentState.currentPage - 1)
+                }
+            }
+
+            PostsDashboardEvent.NextPageClick -> {
+                val currentState = uiState.value
+
+                if (!currentState.baseData.isLoading && currentState.hasNextPage) {
+                    fetchPosts(page = currentState.currentPage + 1)
+                }
+            }
+
+            PostsDashboardEvent.DismissError -> {
                 updateState {
                     copy(
                         baseData = baseData.copy(
@@ -56,6 +75,24 @@ class PostsDashboardViewModel(
                         )
                     )
                 }
+
+                if (pendingResyncAfterError) {
+                    pendingResyncAfterError = false
+
+                    val currentState = uiState.value
+
+                    val targetPage = if (
+                        currentState.posts.isEmpty() &&
+                        currentState.currentPage > INITIAL_POSTS_PAGE
+                    ) {
+                        currentState.currentPage - 1
+                    } else {
+                        currentState.currentPage
+                    }
+
+                    fetchPosts(page = targetPage)
+                }
+            }
 
             is PostsDashboardEvent.OnStatusChange ->
                 updateState {
@@ -101,11 +138,15 @@ class PostsDashboardViewModel(
         }
     }
 
-    private fun fetchPosts() {
+    private fun fetchPosts(page: Int) {
         fetchPostsJob?.cancel()
 
+        pendingResyncAfterError = false
+
+        val normalizedPage = page.coerceAtLeast(minimumValue = INITIAL_POSTS_PAGE)
+
         fetchPostsJob = viewModelScope.launch {
-            getPostsUseCase().collect { result ->
+            getPostsUseCase(page = normalizedPage).collect { result ->
                 when (result) {
                     is NetworkResult.Error ->
                         updateState {
@@ -127,14 +168,36 @@ class PostsDashboardViewModel(
                             )
                         }
 
-                    is NetworkResult.Success ->
+                    is NetworkResult.Success -> {
+                        val paginatedPosts = result.data
+
+                        if (
+                            paginatedPosts.posts.isEmpty() &&
+                            paginatedPosts.totalItems > 0 &&
+                            normalizedPage > INITIAL_POSTS_PAGE
+                        ) {
+                            val perPage = uiState.value.perPage
+
+                            val lastValidPage = ((paginatedPosts.totalItems + perPage - 1) / perPage)
+                                .coerceAtLeast(minimumValue = INITIAL_POSTS_PAGE)
+
+                            if (lastValidPage < normalizedPage) {
+                                fetchPosts(page = lastValidPage)
+
+                                return@collect
+                            }
+                        }
+
                         updateState {
                             copy(
                                 baseData = BaseData(),
-                                posts = result.data,
+                                posts = paginatedPosts.posts,
+                                totalItems = paginatedPosts.totalItems,
+                                currentPage = normalizedPage,
                                 pendingDeletePostId = null
                             )
                         }
+                    }
                 }
             }
         }
@@ -189,29 +252,70 @@ class PostsDashboardViewModel(
                             )
                         }
 
-                    is NetworkResult.Success ->
+                    is NetworkResult.Success -> {
+                        val currentState = uiState.value
+
+                        val targetPage = if (
+                            currentState.posts.size <= 1 &&
+                            currentState.currentPage > INITIAL_POSTS_PAGE
+                        ) {
+                            currentState.currentPage - 1
+                        } else {
+                            currentState.currentPage
+                        }
+
                         updateState {
+                            val wasPresent = posts.any { it.id == targetPostId }
+                            val updatedPosts = posts.filterNot { it.id == targetPostId }
+                            val updatedTotalItems = if (wasPresent) {
+                                (totalItems - 1).coerceAtLeast(minimumValue = 0)
+                            } else {
+                                totalItems
+                            }
+
                             copy(
-                                baseData = BaseData(),
-                                posts = posts.filterNot { it.id == targetPostId }
+                                baseData = BaseData(
+                                    isLoading = true
+                                ),
+                                posts = updatedPosts,
+                                totalItems = updatedTotalItems
                             )
                         }
 
-                    is NetworkResult.Error ->
+                        fetchPosts(page = targetPage)
+                    }
+
+                    is NetworkResult.Error -> {
+                        val isNotFound = result.code == HTTP_STATUS_NOT_FOUND
+
+                        if (isNotFound) {
+                            pendingResyncAfterError = true
+                        }
+
                         updateState {
-                            val updatedPosts = if (result.code == HTTP_STATUS_NOT_FOUND) {
+                            val wasPresent = posts.any { it.id == targetPostId }
+
+                            val updatedPosts = if (isNotFound) {
                                 posts.filterNot { it.id == targetPostId }
                             } else {
                                 posts
+                            }
+
+                            val updatedTotalItems = if (isNotFound && wasPresent) {
+                                (totalItems - 1).coerceAtLeast(minimumValue = 0)
+                            } else {
+                                totalItems
                             }
 
                             copy(
                                 baseData = BaseData(
                                     error = result.toBaseError()
                                 ),
-                                posts = updatedPosts
+                                posts = updatedPosts,
+                                totalItems = updatedTotalItems
                             )
                         }
+                    }
                 }
             }
         }

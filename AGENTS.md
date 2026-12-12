@@ -22,7 +22,7 @@ Este documento contiene la arquitectura, tecnologías, reglas de diseño y el es
   - **Emulador Android:** `http://10.0.2.2:8080/` *(alias del localhost de la máquina anfitriona)*.
   - **Dispositivo Físico:** `http://<IP_LOCAL_DE_TU_PC>:8080/` *(ambos en la misma red Wi-Fi)*.
 - **Endpoints Actuales:**
-  - `GET /feed/posts` -> Retorna lista de posts envuelta en `{ posts: [{ _id, title, content, imageUrl, creator: { name }, createdAt }] }`.
+  - `GET /feed/posts?page=<N>` -> Retorna página de posts (`perPage = 2` fijo en backend) envuelta en `{ message, posts: [{ _id, title, content, imageUrl, creator: { name }, createdAt }], totalItems }`.
   - `GET /feed/post/:postId` -> Retorna el detalle de un post envuelto en `{ message, post }`.
   - `POST /feed/post` -> Creación de post vía `multipart/form-data` enviando `title` (`text/plain`), `content` (`text/plain`) e `image` (`MultipartBody.Part` con `image/png`, `image/jpg` o `image/jpeg`), retornando `{ message, post }`.
   - `PUT /feed/post/:postId` -> Edición de post vía `multipart/form-data` enviando `title` (`text/plain`), `content` (`text/plain`) y, según el caso, `imageUrl` (`text/plain` con la ruta relativa cruda devuelta por el backend para evitar borrado por `clearImage`) o `image` (`MultipartBody.Part` para reemplazar el archivo), retornando `{ message, post }`.
@@ -84,13 +84,14 @@ com.example.androidbasicpostsapiproject/
 │
 ├── domain/                             # NÚCLEO INDEPENDIENTE (Sin dependencias de Android ni Retrofit)
 │   ├── model/
+│   │   ├── PaginatedPosts.kt           # Modelo puro paginado: PaginatedPosts(posts, totalItems)
 │   │   ├── Post.kt                     # Modelos puros de negocio: Post(id, title, content, imageUrl?, creator?, createdAt) y Creator(name)
 │   │   └── PostImage.kt                # Modelos puros para selección y subida de imagen: SelectedImageMetadata y PostImageUpload
 │   ├── repository/
 │   │   ├── ImageContentReader.kt       # CONTRATO puro para lectura en 2 fases (metadatos y bytes acotados) desde URI
-│   │   └── PostRepository.kt           # CONTRATO (Interface con Flow<NetworkResult<T>>)
+│   │   └── PostRepository.kt           # CONTRATO (Interface con Flow<NetworkResult<T>>, incluyendo getPosts(page))
 │   └── usecase/
-│       ├── GetPostsUseCase.kt          # Caso de uso: Listar posts
+│       ├── GetPostsUseCase.kt          # Caso de uso: Listar posts paginados por número de página
 │       ├── GetPostByIdUseCase.kt       # Caso de uso: Consultar detalle de post por ID
 │       ├── CreatePostUseCase.kt        # Caso de uso: Crear post con imagen (PostImageUpload)
 │       ├── UpdatePostUseCase.kt        # Caso de uso: Editar post (conservando ruta relativa o reemplazando imagen multipart)
@@ -134,17 +135,17 @@ com.example.androidbasicpostsapiproject/
 │   │   ├── screen/
 │   │   │   └── PostDetailScreen.kt     # PostDetailRoot (Stateful) y PostDetailScreen (Stateless con Coil 3 + estado de error persistente) + Previews Light/Dark/NoImage/Error
 │   │   └── state/
-│   │       ├── PostDetailViewModel.kt  # Lee postId vía SavedStateHandle.toRoute<PostDetail>(), inyecta GetPostByIdUseCase, cancela fetchPostJob y usa toBaseError()
-│   │       ├── PostDetailState.kt      # PostDetailState(baseData, post, hasLoadError) : BaseState
+│   │       ├── PostDetailViewModel.kt  # Lee postId vía SavedStateHandle (POST_ID_PATH_PARAM), inyecta GetPostByIdUseCase, marca feed obsoleto ante 404, cancela fetchPostJob y usa toBaseError()
+│   │       ├── PostDetailState.kt      # PostDetailState(baseData, post, hasLoadError, shouldRefreshFeedOnExit) : BaseState
 │   │       ├── PostDetailEvent.kt      # LoadPost, RetryClick, DismissError, NavigateBackClick : BaseEvent
 │   │       └── PostDetailEffect.kt     # NavigateBack : BaseEffect
 │   └── dashboard/
 │       ├── screen/
-│       │   └── PostsDashboardScreen.kt # PostsDashboardRoot (Stateful con soporte shouldRefreshPosts) y PostsDashboardScreen (Stateless con bloqueo de acciones durante carga y diálogo de borrado) + Previews (Light, Dark, Empty, DeleteDialog)
+│       │   └── PostsDashboardScreen.kt # PostsDashboardRoot (Stateful con soporte shouldRefreshPosts) y PostsDashboardScreen (Stateless con bloqueo de acciones durante carga, PaginationControlsBar Previous/Next y diálogo de borrado) + Previews (Página 1, Página intermedia Light/Dark, Última página Dark, Empty, DeleteDialog)
 │       └── state/
-│           ├── PostsDashboardViewModel.kt # Inyecta GetPostsUseCase y DeletePostUseCase, hereda de BaseViewModel, cancela fetchPostsJob solapados, protege deletePostJob (drop-while-active), remueve localmente en 200/404 y usa toBaseError()
-│           ├── PostsDashboardState.kt     # PostsDashboardState(baseData, posts, statusText, pendingDeletePostId) : BaseState
-│           ├── PostsDashboardEvent.kt     # LoadPosts, DismissError, OnStatusChange, acciones de post, ConfirmDeletePost, DismissDeleteDialog : BaseEvent
+│           ├── PostsDashboardViewModel.kt # Inyecta GetPostsUseCase y DeletePostUseCase, hereda de BaseViewModel, maneja paginación (currentPage/totalItems, redirección a lastValidPage), cancela fetchPostsJob solapados, protege deletePostJob (drop-while-active), resincroniza en borrado 200/404 y usa toBaseError()
+│           ├── PostsDashboardState.kt     # PostsDashboardState(baseData, posts, currentPage, totalItems, perPage, statusText, pendingDeletePostId + propiedades derivadas totalPages/hasPreviousPage/hasNextPage/showPaginationControls) : BaseState
+│           ├── PostsDashboardEvent.kt     # LoadPosts, DismissError, OnStatusChange, acciones de post, ConfirmDeletePost, DismissDeleteDialog, PreviousPageClick, NextPageClick : BaseEvent
 │           └── PostsDashboardEffect.kt    # Efectos de navegación y avisos : BaseEffect
 │
 ├── MainActivity.kt                     # Activity principal con enableEdgeToEdge(), PostsApp (Slot API, back arrow en PostDetail y Feed popBackStack) y PostsNavHost
@@ -327,11 +328,19 @@ src/test/.../testing/
 - [x] **Refactorización Global a `UiText` en `BaseDialog` y `BaseError`:**
   - Creación de `core/ui/state/UiText.kt` (`@Immutable sealed interface UiText` con `StringResource(resId, args)` y `DynamicString(value)` + `@Composable fun asString()`).
   - Migración de `BaseDialog`, `BaseError` (y `NetworkResult.Error.toBaseError()`), `BaseNotificationDialog`, `BaseScreenOverlay`, `CreatePostViewModel`, `PostsDashboardViewModel` y previews/tests unitarios (`BaseErrorMapperTest`, `CreatePostViewModelTest`, `PostsDashboardViewModelTest`), eliminando pares duplicados de propiedades `campo` / `campoRes`.
+- [x] **Implementación de Paginación Manual del Feed (`GET /feed/posts?page=<N>`):**
+  - Constantes técnicas en `DataConstants.kt` (`POSTS_PAGE_QUERY_PARAM`, `POSTS_TOTAL_ITEMS_DTO`, `INITIAL_POSTS_PAGE = 1`, `DEFAULT_POSTS_PER_PAGE = 2`) y clave `DASHBOARD_KEY_PAGINATION_CONTROLS` en `UiConstants.kt`.
+  - Modelo de dominio puro `PaginatedPosts(posts, totalItems)` en `domain/model/PaginatedPosts.kt` propagado en `PostRepository.getPosts(page)` y `GetPostsUseCase`.
+  - Actualización de `PostsResponseDto` (`totalItems`), `PostsApiService.getPosts(@Query("page"))`, `PostRemoteDataSource(Impl)`, `PostsResponseDto.toDomain()` (fallback a `posts.size` y clamp `>= 0`) y `PostRepositoryImpl` (normalización `page.coerceAtLeast(INITIAL_POSTS_PAGE)`).
+  - Gestión de estado y lógica en `PostsDashboardState` (`currentPage`, `totalItems`, `perPage`, `totalPages`, `hasPreviousPage`, `hasNextPage`, `showPaginationControls`), `PostsDashboardEvent` (`PreviousPageClick`, `NextPageClick`) y `PostsDashboardViewModel` (preservación de página en error, redirección automática a `lastValidPage` ante página fuera de rango, resincronización tras borrado `200 OK` retrocediendo de página si queda vacía y resincronización diferida en `DismissError` tras borrado `404 Not Found`).
+  - Barra `PaginationControlsBar` en `PostsDashboardScreen.kt` fiel a MessageNode (`Previous`/`Next` condicionales centrados en `OutlinedButton`, sin contador numérico, scroll al inicio al cambiar página, strings en `strings.xml`) y `@Preview` privadas Light/Dark.
+  - Endurecimiento de casos borde cross-screen: propagación de refresh vía `SavedStateHandle` ante `404 Not Found` en edición (`CreatePostViewModel`), detalle (`PostDetailViewModel`) o cierre por fuera del diálogo de éxito, y remoción local optimista en borrado `200 OK` antes de recargar página para evitar posts fantasma si falla el refetch.
+  - Pruebas unitarias ampliadas en `PostMapperTest`, `PostRepositoryImplTest`, `DeletePostUseCaseTest`, `CreatePostViewModelTest`, `PostsDashboardViewModelTest` y nuevas suites `GetPostsUseCaseTest` y `PostDetailViewModelTest` (94 pruebas pasando).
 
 ---
 
 ## 7. Próximos Pasos Sugeridos (Para el siguiente Chat)
 1. **Cobertura de Pruebas Unitarias Restante:**
-   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase`, `UpdatePostUseCase` y `PostDetailViewModel` utilizando `MainDispatcherRule` y `kotlinx-coroutines-test`.
+   - Ampliar tests unitarios para `SafeApiCall`, `CreatePostUseCase` y `UpdatePostUseCase` utilizando `MainDispatcherRule` y `kotlinx-coroutines-test`.
 2. **Funcionalidades Futuras del Backend (cuando estén disponibles):**
-   - Integración de actualización de status (`UpdateStatusClick`), paginación del feed y autenticación JWT.
+   - Integración de actualización de status (`UpdateStatusClick`) y autenticación JWT.

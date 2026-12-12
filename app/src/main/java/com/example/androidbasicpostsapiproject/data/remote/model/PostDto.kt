@@ -1,6 +1,7 @@
 package com.example.androidbasicpostsapiproject.data.remote.model
 
 import com.example.androidbasicpostsapiproject.core.constants.POSTS_RESPONSE_LIST_DTO
+import com.example.androidbasicpostsapiproject.core.constants.POSTS_TOTAL_ITEMS_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_CONTENT_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_CREATED_AT_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_CREATOR_DTO
@@ -38,7 +39,8 @@ data class PostDetailResponseDto(
 
 @Serializable
 data class PostsResponseDto(
-    @SerialName(value = POSTS_RESPONSE_LIST_DTO) val posts: List<PostDto>? = null
+    @SerialName(value = POSTS_RESPONSE_LIST_DTO) val posts: List<PostDto>? = null,
+    @SerialName(value = POSTS_TOTAL_ITEMS_DTO) val totalItems: Int? = null
 )
 
 @Serializable

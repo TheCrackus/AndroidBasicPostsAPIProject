@@ -25,6 +25,8 @@
     <string name="delete_post_dialog_message">¿Estás seguro de que deseas eliminar este post? Esta acción no se puede deshacer.</string>
     <string name="btn_delete_post_confirm">Eliminar</string>
     <string name="btn_delete_post_cancel">Cancelar</string>
+    <string name="btn_pagination_previous">Previous</string>
+    <string name="btn_pagination_next">Next</string>
 
     <!-- UI Elements for Create Post -->
     <string name="create_post_title">New Post</string>

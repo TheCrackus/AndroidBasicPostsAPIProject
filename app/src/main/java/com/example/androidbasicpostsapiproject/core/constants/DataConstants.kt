@@ -16,7 +16,15 @@ const val DELETE_POST_API_ENDPOINT = "feed/post/{postId}"
 
 const val POST_ID_PATH_PARAM = "postId"
 
+const val POSTS_PAGE_QUERY_PARAM = "page"
+
 const val POSTS_RESPONSE_LIST_DTO = "posts"
+
+const val POSTS_TOTAL_ITEMS_DTO = "totalItems"
+
+const val INITIAL_POSTS_PAGE = 1
+
+const val DEFAULT_POSTS_PER_PAGE = 2
 
 const val POST_RESPONSE_MESSAGE_DTO = "message"
 

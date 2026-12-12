@@ -52,6 +52,7 @@ const val DASHBOARD_KEY_STATUS_SECTION = "status_section"
 const val DASHBOARD_KEY_NEW_POST_BUTTON = "new_post_button"
 const val DASHBOARD_KEY_EMPTY_POSTS = "empty_posts_state"
 const val DASHBOARD_KEY_POST_FALLBACK_PREFIX = "post_fallback_"
+const val DASHBOARD_KEY_PAGINATION_CONTROLS = "pagination_controls"
 
 // Navigation SavedStateHandle Result Keys
 const val NAV_RESULT_POST_CREATED = "nav_result_post_created"

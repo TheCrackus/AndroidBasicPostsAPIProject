@@ -3,6 +3,7 @@ package com.example.androidbasicpostsapiproject.ui.create.state
 import androidx.lifecycle.SavedStateHandle
 import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
+import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
 import com.example.androidbasicpostsapiproject.core.constants.IMAGE_MIME_TYPE_PNG
 import com.example.androidbasicpostsapiproject.core.constants.MAX_POST_IMAGE_SIZE_BYTES
 import com.example.androidbasicpostsapiproject.core.constants.POST_ID_PATH_PARAM
@@ -10,6 +11,7 @@ import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.domain.model.Creator
+import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import com.example.androidbasicpostsapiproject.domain.model.SelectedImageMetadata
@@ -536,6 +538,119 @@ class CreatePostViewModelTest {
         assertFalse(state.isSubmitEnabled)
     }
 
+    @Test
+    fun `edit mode preload 404 marks feed stale for refresh on exit`() = runTest {
+        val repository = FakePostRepository(
+            onGetPostById = {
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Error(
+                            code = HTTP_STATUS_NOT_FOUND,
+                            errorTitle = "Could not found the post!",
+                            errorBody = "{\"message\":\"Could not found the post!\"}"
+                        )
+                    )
+                }
+            }
+        )
+
+        val viewModel = buildViewModel(
+            postId = existingPost.id,
+            postRepository = repository
+        )
+
+        val state = viewModel.uiState.value
+        assertTrue(state.hasLoadError)
+        assertTrue(state.shouldRefreshFeedOnExit)
+        assertNotNull(state.baseData.error)
+    }
+
+    @Test
+    fun `edit mode SubmitPost 404 marks feed stale while 500 does not`() = runTest {
+        val repo404 = FakePostRepository(
+            onGetPostById = {
+                flow { emit(value = NetworkResult.Success(data = existingPost)) }
+            },
+            onUpdatePost = { _, _, _, _, _ ->
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Error(
+                            code = HTTP_STATUS_NOT_FOUND,
+                            errorTitle = "Could not found the post!",
+                            errorBody = "{\"message\":\"Could not found the post!\"}"
+                        )
+                    )
+                }
+            }
+        )
+        val repo500 = FakePostRepository(
+            onGetPostById = {
+                flow { emit(value = NetworkResult.Success(data = existingPost)) }
+            },
+            onUpdatePost = { _, _, _, _, _ ->
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Error(
+                            code = 500,
+                            errorTitle = "Internal Server Error",
+                            errorBody = "{\"message\":\"Database down\"}"
+                        )
+                    )
+                }
+            }
+        )
+
+        val vm404 = buildViewModel(postId = existingPost.id, postRepository = repo404)
+        vm404.onAction(event = CreatePostEvent.OnTitleChange(title = "Edited Title 404"))
+        vm404.onAction(event = CreatePostEvent.SubmitPost)
+
+        val vm500 = buildViewModel(postId = existingPost.id, postRepository = repo500)
+        vm500.onAction(event = CreatePostEvent.OnTitleChange(title = "Edited Title 500"))
+        vm500.onAction(event = CreatePostEvent.SubmitPost)
+
+        assertTrue(vm404.uiState.value.shouldRefreshFeedOnExit)
+        assertNotNull(vm404.uiState.value.baseData.error)
+        assertFalse(vm500.uiState.value.shouldRefreshFeedOnExit)
+        assertNotNull(vm500.uiState.value.baseData.error)
+    }
+
+    @Test
+    fun `DismissDialog on success dialog emits NavigateBackWithSuccess and marks feed stale`() = runTest {
+        val repository = FakePostRepository(
+            onCreatePost = { title, content, _ ->
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Success(
+                            data = Post(
+                                id = "created-99",
+                                title = title,
+                                content = content,
+                                imageUrl = "images/created.png",
+                                creator = Creator(name = "Edgar"),
+                                createdAt = "2026-12-11T12:00:00.000Z"
+                            )
+                        )
+                    )
+                }
+            }
+        )
+        val viewModel = buildViewModel(postRepository = repository)
+        fillValidForm(viewModel = viewModel)
+
+        viewModel.onAction(event = CreatePostEvent.SubmitPost)
+        assertTrue(viewModel.uiState.value.shouldRefreshFeedOnExit)
+        assertEquals(BaseDialogType.SUCCESS, viewModel.uiState.value.baseData.dialog?.type)
+
+        viewModel.onAction(event = CreatePostEvent.DismissDialog)
+
+        assertNull(viewModel.uiState.value.baseData.dialog)
+        assertEquals(CreatePostEffect.NavigateBackWithSuccess, viewModel.uiEffects.first())
+    }
+
     private fun fillValidForm(viewModel: CreatePostViewModel) {
         viewModel.onAction(event = CreatePostEvent.OnTitleChange(title = "My valid title"))
         viewModel.onAction(event = CreatePostEvent.OnContentChange(content = "My valid post content"))
@@ -600,8 +715,17 @@ class CreatePostViewModelTest {
             flow { emit(value = NetworkResult.Loading) }
         }
     ) : PostRepository {
-        override fun getPosts(): Flow<NetworkResult<List<Post>>> =
-            flow { emit(value = NetworkResult.Success(data = emptyList())) }
+        override fun getPosts(page: Int): Flow<NetworkResult<PaginatedPosts>> =
+            flow {
+                emit(
+                    value = NetworkResult.Success(
+                        data = PaginatedPosts(
+                            posts = emptyList(),
+                            totalItems = 0
+                        )
+                    )
+                )
+            }
 
         override fun getPostById(postId: String): Flow<NetworkResult<Post>> =
             onGetPostById(postId)

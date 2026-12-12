@@ -31,12 +31,12 @@ class PostRemoteDataSourceImpl(
     private val json: Json
 ) : PostRemoteDataSource {
 
-    override suspend fun getPosts(): NetworkResult<PostsResponseDto> {
+    override suspend fun getPosts(page: Int): NetworkResult<PostsResponseDto> {
         return safeApiCall(
             dispatcher = dispatchers.io,
             json = json
         ) {
-            apiService.getPosts()
+            apiService.getPosts(page = page)
         }
     }
 

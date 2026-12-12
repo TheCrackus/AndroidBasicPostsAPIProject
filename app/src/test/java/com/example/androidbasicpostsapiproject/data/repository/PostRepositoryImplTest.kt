@@ -2,6 +2,7 @@ package com.example.androidbasicpostsapiproject.data.repository
 
 import com.example.androidbasicpostsapiproject.core.constants.EMPTY_RESPONSE_ERROR_TITLE
 import com.example.androidbasicpostsapiproject.core.constants.IMAGE_MIME_TYPE_PNG
+import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
 import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvider
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.remote.datasource.PostRemoteDataSource
@@ -41,6 +42,135 @@ class PostRepositoryImplTest {
             override val default: CoroutineDispatcher = dispatcher
             override val main: CoroutineDispatcher = dispatcher
         }
+    }
+
+    @Test
+    fun `getPosts emits loading then success with requested page and mapped PaginatedPosts`() = runTest {
+        var capturedPage: Int? = null
+        val fakeRemote = FakePostRemoteDataSource(
+            onGetPosts = { page ->
+                capturedPage = page
+                NetworkResult.Success(
+                    data = PostsResponseDto(
+                        posts = listOf(
+                            PostDto(
+                                _id = "post-3",
+                                title = "Third Post",
+                                content = "Third content",
+                                imageUrl = "images/3.png",
+                                creator = CreatorDto(name = "Edgar"),
+                                createdAt = "2026-12-11T10:00:00.000Z"
+                            ),
+                            PostDto(
+                                _id = "post-4",
+                                title = "Fourth Post",
+                                content = "Fourth content",
+                                imageUrl = "images/4.png",
+                                creator = CreatorDto(name = "Admin"),
+                                createdAt = "2026-12-11T11:00:00.000Z"
+                            )
+                        ),
+                        totalItems = 5
+                    )
+                )
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.getPosts(page = 2).toList()
+
+        assertEquals(2, capturedPage)
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        val success = emissions[1] as NetworkResult.Success
+        assertEquals(2, success.data.posts.size)
+        assertEquals("post-3", success.data.posts[0].id)
+        assertEquals(5, success.data.totalItems)
+    }
+
+    @Test
+    fun `getPosts normalizes page less than or equal to zero to initial page`() = runTest {
+        val capturedPages = mutableListOf<Int>()
+        val fakeRemote = FakePostRemoteDataSource(
+            onGetPosts = { page ->
+                capturedPages.add(page)
+                NetworkResult.Success(
+                    data = PostsResponseDto(
+                        posts = emptyList(),
+                        totalItems = 0
+                    )
+                )
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        repository.getPosts(page = 0).toList()
+        repository.getPosts(page = -3).toList()
+
+        assertEquals(listOf(INITIAL_POSTS_PAGE, INITIAL_POSTS_PAGE), capturedPages)
+    }
+
+    @Test
+    fun `getPosts falls back to mapped posts size when remote omits totalItems`() = runTest {
+        val fakeRemote = FakePostRemoteDataSource(
+            onGetPosts = {
+                NetworkResult.Success(
+                    data = PostsResponseDto(
+                        posts = listOf(
+                            PostDto(
+                                _id = "post-1",
+                                title = "First Post",
+                                content = "First content",
+                                imageUrl = null,
+                                creator = CreatorDto(name = "Edgar"),
+                                createdAt = "2026-12-11T10:00:00.000Z"
+                            )
+                        ),
+                        totalItems = null
+                    )
+                )
+            }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.getPosts(page = 1).toList()
+
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        val success = emissions[1] as NetworkResult.Success
+        assertEquals(1, success.data.posts.size)
+        assertEquals(1, success.data.totalItems)
+    }
+
+    @Test
+    fun `getPosts propagates remote network or server error`() = runTest {
+        val expectedError = NetworkResult.Error(
+            code = 500,
+            errorTitle = "Internal Server Error",
+            errorBody = "{\"message\":\"Database failure\"}"
+        )
+        val fakeRemote = FakePostRemoteDataSource(
+            onGetPosts = { expectedError }
+        )
+        val repository = PostRepositoryImpl(
+            remoteDataSource = fakeRemote,
+            dispatchers = testDispatcherProvider()
+        )
+
+        val emissions = repository.getPosts(page = 2).toList()
+
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        assertEquals(expectedError, emissions[1])
     }
 
     @Test
@@ -498,6 +628,9 @@ class PostRepositoryImplTest {
     }
 
     private class FakePostRemoteDataSource(
+        private val onGetPosts: suspend (Int) -> NetworkResult<PostsResponseDto> = {
+            NetworkResult.Success(data = PostsResponseDto())
+        },
         private val onGetPostById: suspend (String) -> NetworkResult<PostDetailResponseDto> = {
             NetworkResult.Success(data = PostDetailResponseDto())
         },
@@ -511,8 +644,8 @@ class PostRepositoryImplTest {
             NetworkResult.Success(data = DeletePostResponseDto())
         }
     ) : PostRemoteDataSource {
-        override suspend fun getPosts(): NetworkResult<PostsResponseDto> =
-            NetworkResult.Success(data = PostsResponseDto())
+        override suspend fun getPosts(page: Int): NetworkResult<PostsResponseDto> =
+            onGetPosts(page)
 
         override suspend fun getPostById(postId: String): NetworkResult<PostDetailResponseDto> =
             onGetPostById(postId)

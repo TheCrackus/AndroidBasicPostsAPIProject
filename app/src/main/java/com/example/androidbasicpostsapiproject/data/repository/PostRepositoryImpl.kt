@@ -1,11 +1,13 @@
 package com.example.androidbasicpostsapiproject.data.repository
 
 import com.example.androidbasicpostsapiproject.core.constants.EMPTY_RESPONSE_ERROR_TITLE
+import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
 import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvider
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.mapper.toDomain
 import com.example.androidbasicpostsapiproject.data.mapper.toDomainOrNull
 import com.example.androidbasicpostsapiproject.data.remote.datasource.PostRemoteDataSource
+import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import com.example.androidbasicpostsapiproject.domain.repository.PostRepository
@@ -28,10 +30,12 @@ class PostRepositoryImpl(
     private val dispatchers: DispatcherProvider
 ) : PostRepository {
 
-    override fun getPosts(): Flow<NetworkResult<List<Post>>> = flow {
+    override fun getPosts(page: Int): Flow<NetworkResult<PaginatedPosts>> = flow {
         emit(value = NetworkResult.Loading)
 
-        when (val result = remoteDataSource.getPosts()) {
+        val safePage = page.coerceAtLeast(minimumValue = INITIAL_POSTS_PAGE)
+
+        when (val result = remoteDataSource.getPosts(page = safePage)) {
             is NetworkResult.Success -> emit(
                 value = NetworkResult.Success(
                     data = result.data.toDomain()

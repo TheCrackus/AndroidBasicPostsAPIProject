@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,12 +36,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.androidbasicpostsapiproject.R
+import com.example.androidbasicpostsapiproject.core.constants.ALPHA_DISABLED_CONTENT
 import com.example.androidbasicpostsapiproject.core.constants.BASE_EMPTY_STRING
 import com.example.androidbasicpostsapiproject.core.constants.BORDER_WIDTH_THIN
 import com.example.androidbasicpostsapiproject.core.constants.CORNER_RADIUS_EXTRA_SMALL
 import com.example.androidbasicpostsapiproject.core.constants.CORNER_RADIUS_SMALL
 import com.example.androidbasicpostsapiproject.core.constants.DASHBOARD_KEY_EMPTY_POSTS
 import com.example.androidbasicpostsapiproject.core.constants.DASHBOARD_KEY_NEW_POST_BUTTON
+import com.example.androidbasicpostsapiproject.core.constants.DASHBOARD_KEY_PAGINATION_CONTROLS
 import com.example.androidbasicpostsapiproject.core.constants.DASHBOARD_KEY_POST_FALLBACK_PREFIX
 import com.example.androidbasicpostsapiproject.core.constants.DASHBOARD_KEY_STATUS_SECTION
 import com.example.androidbasicpostsapiproject.core.constants.ELEVATION_MEDIUM
@@ -101,6 +104,7 @@ fun PostsDashboardRoot(
     LaunchedEffect(key1 = shouldRefreshPosts) {
         if (shouldRefreshPosts) {
             viewModel.onAction(event = PostsDashboardEvent.LoadPosts)
+
             onRefreshConsumed()
         }
     }
@@ -157,7 +161,16 @@ fun PostsDashboardScreen(
             )
         }
     ) {
+        val listState = rememberLazyListState()
+
+        LaunchedEffect(key1 = uiState.currentPage) {
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                listState.animateScrollToItem(index = 0)
+            }
+        }
+
         LazyColumn(
+            state = listState,
             modifier = modifier
                 .fillMaxSize()
                 .background(color = MaterialTheme.colorScheme.background),
@@ -238,6 +251,26 @@ fun PostsDashboardScreen(
                             )
                         }
                     )
+                }
+
+                if (uiState.showPaginationControls) {
+                    item(key = DASHBOARD_KEY_PAGINATION_CONTROLS) {
+                        PaginationControlsBar(
+                            hasPreviousPage = uiState.hasPreviousPage,
+                            hasNextPage = uiState.hasNextPage,
+                            isEnabled = !uiState.baseData.isLoading,
+                            onPreviousClick = {
+                                onAction(
+                                    PostsDashboardEvent.PreviousPageClick
+                                )
+                            },
+                            onNextClick = {
+                                onAction(
+                                    PostsDashboardEvent.NextPageClick
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -467,6 +500,71 @@ private fun EmptyPostsSection(
     }
 }
 
+@Composable
+private fun PaginationControlsBar(
+    hasPreviousPage: Boolean,
+    hasNextPage: Boolean,
+    isEnabled: Boolean,
+    onPreviousClick: () -> Unit,
+    onNextClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isEnabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = ALPHA_DISABLED_CONTENT)
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(
+            space = SPACING_DEFAULT,
+            alignment = Alignment.CenterHorizontally
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (hasPreviousPage) {
+            OutlinedButton(
+                onClick = onPreviousClick,
+                enabled = isEnabled,
+                shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
+                border = BorderStroke(
+                    width = BORDER_WIDTH_THIN,
+                    color = borderColor
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+            ) {
+                Text(
+                    text = stringResource(id = R.string.btn_pagination_previous),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+
+        if (hasNextPage) {
+            OutlinedButton(
+                onClick = onNextClick,
+                enabled = isEnabled,
+                shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
+                border = BorderStroke(
+                    width = BORDER_WIDTH_THIN,
+                    color = borderColor
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+            ) {
+                Text(
+                    text = stringResource(id = R.string.btn_pagination_next),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun PostsDashboardPreview() {
@@ -474,6 +572,8 @@ private fun PostsDashboardPreview() {
         PostsDashboardScreen(
             uiState = PostsDashboardState(
                 statusText = BASE_EMPTY_STRING,
+                currentPage = 1,
+                totalItems = 5,
                 posts = listOf(
                     Post(
                         id = "1",
@@ -504,21 +604,97 @@ private fun PostsDashboardPreview() {
 
 @Preview(showBackground = true)
 @Composable
+private fun PostsDashboardMiddlePagePreview() {
+    AndroidBasicPostsAPIProjectTheme {
+        PostsDashboardScreen(
+            uiState = PostsDashboardState(
+                statusText = BASE_EMPTY_STRING,
+                currentPage = 2,
+                totalItems = 5,
+                posts = listOf(
+                    Post(
+                        id = "3",
+                        title = "Third Post",
+                        content = "Middle page post showcasing Previous and Next actions.",
+                        imageUrl = null,
+                        creator = Creator(
+                            name = "Edgar"
+                        ),
+                        createdAt = "2026-11-19T10:00:00.000Z"
+                    ),
+                    Post(
+                        id = "4",
+                        title = "Fourth Post",
+                        content = "Second item on the middle page.",
+                        imageUrl = null,
+                        creator = Creator(
+                            name = "Admin"
+                        ),
+                        createdAt = "2026-11-20T10:00:00.000Z"
+                    )
+                )
+            ),
+            onAction = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PostsDashboardMiddlePageDarkPreview() {
+    AndroidBasicPostsAPIProjectTheme(darkTheme = true) {
+        PostsDashboardScreen(
+            uiState = PostsDashboardState(
+                statusText = BASE_EMPTY_STRING,
+                currentPage = 2,
+                totalItems = 5,
+                posts = listOf(
+                    Post(
+                        id = "3",
+                        title = "Third Post",
+                        content = "Middle page post showcasing Previous and Next actions.",
+                        imageUrl = null,
+                        creator = Creator(
+                            name = "Edgar"
+                        ),
+                        createdAt = "2026-11-19T10:00:00.000Z"
+                    ),
+                    Post(
+                        id = "4",
+                        title = "Fourth Post",
+                        content = "Second item on the middle page.",
+                        imageUrl = null,
+                        creator = Creator(
+                            name = "Admin"
+                        ),
+                        createdAt = "2026-11-20T10:00:00.000Z"
+                    )
+                )
+            ),
+            onAction = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
 private fun PostsDashboardDarkPreview() {
     AndroidBasicPostsAPIProjectTheme(darkTheme = true) {
         PostsDashboardScreen(
             uiState = PostsDashboardState(
                 statusText = BASE_EMPTY_STRING,
+                currentPage = 3,
+                totalItems = 5,
                 posts = listOf(
                     Post(
-                        id = "1",
-                        title = "First Post",
-                        content = "This is the first post created in the system!",
+                        id = "5",
+                        title = "Final Post",
+                        content = "Last page post showing only the Previous button.",
                         imageUrl = null,
                         creator = Creator(
                             name = "Edgar"
                         ),
-                        createdAt = "2026-11-18T10:00:00.000Z"
+                        createdAt = "2026-11-21T10:00:00.000Z"
                     )
                 )
             ),

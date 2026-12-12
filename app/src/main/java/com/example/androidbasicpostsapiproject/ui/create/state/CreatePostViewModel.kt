@@ -3,6 +3,7 @@ package com.example.androidbasicpostsapiproject.ui.create.state
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.androidbasicpostsapiproject.R
+import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
 import com.example.androidbasicpostsapiproject.core.constants.MAX_POST_IMAGE_SIZE_BYTES
 import com.example.androidbasicpostsapiproject.core.constants.POST_ID_PATH_PARAM
 import com.example.androidbasicpostsapiproject.core.constants.SUPPORTED_IMAGE_MIME_TYPES
@@ -121,12 +122,18 @@ class CreatePostViewModel(
                     )
                 }
 
-            CreatePostEvent.DismissDialog ->
+            CreatePostEvent.DismissDialog -> {
+                val isSuccessDialog = uiState.value.baseData.dialog?.type == BaseDialogType.SUCCESS
                 updateState {
                     copy(
                         baseData = baseData.copy(dialog = null)
                     )
                 }
+
+                if (isSuccessDialog) {
+                    sendEffect(effect = CreatePostEffect.NavigateBackWithSuccess)
+                }
+            }
 
             CreatePostEvent.ConfirmSuccessDialog -> {
                 updateState {
@@ -185,7 +192,9 @@ class CreatePostViewModel(
                                     error = result.toBaseError()
                                 ),
                                 isLoadingInitialPost = false,
-                                hasLoadError = true
+                                hasLoadError = true,
+                                shouldRefreshFeedOnExit = shouldRefreshFeedOnExit ||
+                                    result.code == HTTP_STATUS_NOT_FOUND
                             )
                         }
                 }
@@ -410,7 +419,8 @@ class CreatePostViewModel(
                                 confirmButtonText = UiText.StringResource(resId = R.string.btn_accept),
                                 type = BaseDialogType.SUCCESS
                             )
-                        )
+                        ),
+                        shouldRefreshFeedOnExit = true
                     )
                 }
 
@@ -419,7 +429,9 @@ class CreatePostViewModel(
                     copy(
                         baseData = BaseData(
                             error = result.toBaseError()
-                        )
+                        ),
+                        shouldRefreshFeedOnExit = shouldRefreshFeedOnExit ||
+                            result.code == HTTP_STATUS_NOT_FOUND
                     )
                 }
         }

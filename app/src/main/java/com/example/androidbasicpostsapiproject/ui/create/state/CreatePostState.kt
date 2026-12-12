@@ -34,6 +34,9 @@ private const val WINDOWS_PATH_SEPARATOR = '\\'
  * edited (preserved intact for `PUT /feed/post/:postId` when no new image is picked).
  * @property isLoadingInitialPost `true` while fetching the post details to preload edit mode.
  * @property hasLoadError `true` when fetching the initial post for editing failed.
+ * @property shouldRefreshFeedOnExit `true` when the server state diverged from the feed (post
+ * created/updated or `404 Not Found` because the edited post was deleted externally), signalling
+ * the parent dashboard to refresh when resumed.
  */
 data class CreatePostState(
     override val baseData: BaseData = BaseData(),
@@ -49,7 +52,8 @@ data class CreatePostState(
     val initialContent: String = BASE_EMPTY_STRING,
     val existingImageUrl: String? = null,
     val isLoadingInitialPost: Boolean = false,
-    val hasLoadError: Boolean = false
+    val hasLoadError: Boolean = false,
+    val shouldRefreshFeedOnExit: Boolean = false
 ) : BaseState {
     val isEditMode: Boolean
         get() = !editingPostId.isNullOrBlank()

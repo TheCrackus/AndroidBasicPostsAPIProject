@@ -61,8 +61,7 @@ fun PostsNavHost(
                 .getStateFlow(
                     key = NAV_RESULT_POST_CREATED,
                     initialValue = false
-                )
-                .collectAsStateWithLifecycle(
+                ).collectAsStateWithLifecycle(
                     lifecycle = backStackEntry.lifecycle,
                     minActiveState = Lifecycle.State.RESUMED
                 )
@@ -96,6 +95,14 @@ fun PostsNavHost(
             PostDetailRoot(
                 onNavigateBack = {
                     navHostController.popBackStack()
+                },
+                onMarkFeedStale = {
+                    navHostController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.set(
+                            key = NAV_RESULT_POST_CREATED,
+                            value = true
+                        )
                 }
             )
         }
@@ -113,6 +120,14 @@ fun PostsNavHost(
                             value = true
                         )
                     navHostController.popBackStack()
+                },
+                onMarkFeedStale = {
+                    navHostController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.set(
+                            key = NAV_RESULT_POST_CREATED,
+                            value = true
+                        )
                 }
             )
         }

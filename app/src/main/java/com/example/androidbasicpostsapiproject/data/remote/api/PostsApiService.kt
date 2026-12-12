@@ -2,6 +2,8 @@ package com.example.androidbasicpostsapiproject.data.remote.api
 
 import com.example.androidbasicpostsapiproject.core.constants.CREATE_POST_API_ENDPOINT
 import com.example.androidbasicpostsapiproject.core.constants.DELETE_POST_API_ENDPOINT
+import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
+import com.example.androidbasicpostsapiproject.core.constants.POSTS_PAGE_QUERY_PARAM
 import com.example.androidbasicpostsapiproject.core.constants.POST_API_ENDPOINT
 import com.example.androidbasicpostsapiproject.core.constants.POST_CONTENT_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_DETAIL_API_ENDPOINT
@@ -24,13 +26,16 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 /**
  * Retrofit contract defining the REST endpoints exposed by the local Node.js Posts backend.
  */
 interface PostsApiService {
     @GET(POST_API_ENDPOINT)
-    suspend fun getPosts(): Response<PostsResponseDto>
+    suspend fun getPosts(
+        @Query(value = POSTS_PAGE_QUERY_PARAM) page: Int = INITIAL_POSTS_PAGE
+    ): Response<PostsResponseDto>
 
     @GET(POST_DETAIL_API_ENDPOINT)
     suspend fun getPostById(

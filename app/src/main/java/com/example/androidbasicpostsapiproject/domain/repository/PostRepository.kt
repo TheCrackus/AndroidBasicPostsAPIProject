@@ -1,6 +1,8 @@
 package com.example.androidbasicpostsapiproject.domain.repository
 
+import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
+import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import kotlinx.coroutines.flow.Flow
@@ -10,10 +12,12 @@ import kotlinx.coroutines.flow.Flow
  */
 interface PostRepository {
     /**
-     * Streams the posts feed as a cold [Flow] emitting [NetworkResult.Loading] followed by either
-     * [NetworkResult.Success] or [NetworkResult.Error].
+     * Streams a paginated slice of the posts feed as a cold [Flow] emitting [NetworkResult.Loading]
+     * followed by either [NetworkResult.Success] with [PaginatedPosts] or [NetworkResult.Error].
+     *
+     * @param page 1-based page number to request from the backend (defaults to [INITIAL_POSTS_PAGE]).
      */
-    fun getPosts(): Flow<NetworkResult<List<Post>>>
+    fun getPosts(page: Int = INITIAL_POSTS_PAGE): Flow<NetworkResult<PaginatedPosts>>
 
     /**
      * Retrieves a single [Post] by its unique identifier as a cold [Flow] emitting

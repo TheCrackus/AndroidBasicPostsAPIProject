@@ -1,6 +1,7 @@
 package com.example.androidbasicpostsapiproject.domain.usecase
 
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
+import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import com.example.androidbasicpostsapiproject.domain.repository.PostRepository
@@ -63,8 +64,17 @@ class DeletePostUseCaseTest {
     private class FakePostRepository(
         private val onDeletePost: (String) -> Flow<NetworkResult<Unit>>
     ) : PostRepository {
-        override fun getPosts(): Flow<NetworkResult<List<Post>>> =
-            flow { emit(value = NetworkResult.Success(data = emptyList())) }
+        override fun getPosts(page: Int): Flow<NetworkResult<PaginatedPosts>> =
+            flow {
+                emit(
+                    value = NetworkResult.Success(
+                        data = PaginatedPosts(
+                            posts = emptyList(),
+                            totalItems = 0
+                        )
+                    )
+                )
+            }
 
         override fun getPostById(postId: String): Flow<NetworkResult<Post>> =
             flow { emit(value = NetworkResult.Loading) }

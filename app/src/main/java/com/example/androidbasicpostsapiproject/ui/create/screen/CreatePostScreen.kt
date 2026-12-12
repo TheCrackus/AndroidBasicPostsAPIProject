@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,14 +101,24 @@ import org.koin.androidx.compose.koinViewModel
  * @param onNavigateBack Callback invoked when creation/editing is cancelled or closed with no
  * changes.
  * @param onNavigateBackWithSuccess Callback invoked when creation or update completes successfully.
+ * @param onMarkFeedStale Callback invoked as soon as the ViewModel detects server state divergence
+ * (e.g. `404 Not Found` on an externally deleted post or a completed write) so the underlying
+ * dashboard refreshes automatically once resumed regardless of how the dialog is dismissed.
  */
 @Composable
 fun CreatePostRoot(
     viewModel: CreatePostViewModel = koinViewModel(),
     onNavigateBack: () -> Unit = {},
-    onNavigateBackWithSuccess: () -> Unit = {}
+    onNavigateBackWithSuccess: () -> Unit = {},
+    onMarkFeedStale: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(key1 = uiState.shouldRefreshFeedOnExit) {
+        if (uiState.shouldRefreshFeedOnExit) {
+            onMarkFeedStale()
+        }
+    }
 
     val pickImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()

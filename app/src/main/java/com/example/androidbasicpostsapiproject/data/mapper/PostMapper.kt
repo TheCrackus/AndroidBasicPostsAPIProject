@@ -10,6 +10,7 @@ import com.example.androidbasicpostsapiproject.data.remote.model.PostDto
 import com.example.androidbasicpostsapiproject.data.remote.model.PostsResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.UpdatePostResponseDto
 import com.example.androidbasicpostsapiproject.domain.model.Creator
+import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 
 /**
@@ -46,8 +47,20 @@ fun PostDto.toDomain(): Post {
 /** Maps a list of [PostDto] items to domain [Post] models. */
 fun List<PostDto>.toDomain(): List<Post> = map { it.toDomain() }
 
-/** Maps a wrapped [PostsResponseDto] envelope to its domain list of [Post] models. */
-fun PostsResponseDto.toDomain(): List<Post> = this.posts.orEmpty().toDomain()
+/**
+ * Maps a wrapped [PostsResponseDto] envelope to a domain [PaginatedPosts] model.
+ *
+ * When [PostsResponseDto.totalItems] is omitted by the backend, falls back to the size of the
+ * mapped [posts] list, and clamps negative values to `0`.
+ */
+fun PostsResponseDto.toDomain(): PaginatedPosts {
+    val mappedPosts = this.posts.orEmpty().toDomain()
+    val normalizedTotalItems = (this.totalItems ?: mappedPosts.size).coerceAtLeast(minimumValue = 0)
+    return PaginatedPosts(
+        posts = mappedPosts,
+        totalItems = normalizedTotalItems
+    )
+}
 
 /**
  * Maps a wrapped [PostDetailResponseDto] envelope to a domain [Post], or returns `null` when

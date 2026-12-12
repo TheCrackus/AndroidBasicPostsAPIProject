@@ -3,10 +3,12 @@ package com.example.androidbasicpostsapiproject.ui.dashboard.state
 import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
 import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
+import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.domain.model.Creator
+import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
 import com.example.androidbasicpostsapiproject.domain.repository.PostRepository
@@ -57,13 +59,40 @@ class PostsDashboardViewModelTest {
         createdAt = "2026-12-10T12:00:00.000Z"
     )
 
+    private val postFour = Post(
+        id = "post-4",
+        title = "Fourth Post",
+        content = "Fourth content body",
+        imageUrl = "images/4.png",
+        creator = Creator(name = "Admin"),
+        createdAt = "2026-12-10T13:00:00.000Z"
+    )
+
+    private val postFive = Post(
+        id = "post-5",
+        title = "Fifth Post",
+        content = "Fifth content body",
+        imageUrl = "images/5.png",
+        creator = Creator(name = "Edgar"),
+        createdAt = "2026-12-10T14:00:00.000Z"
+    )
+
     @Test
-    fun `init loads initial posts into state`() = runTest {
+    fun `init loads page 1 and derives pagination flags accurately`() = runTest {
+        val requestedPages = mutableListOf<Int>()
         val repository = FakePostRepository(
-            onGetPosts = {
+            onGetPosts = { page ->
+                requestedPages.add(page)
                 flow {
                     emit(value = NetworkResult.Loading)
-                    emit(value = NetworkResult.Success(data = listOf(postOne, postTwo)))
+                    emit(
+                        value = NetworkResult.Success(
+                            data = PaginatedPosts(
+                                posts = listOf(postOne, postTwo),
+                                totalItems = 5
+                            )
+                        )
+                    )
                 }
             }
         )
@@ -71,10 +100,294 @@ class PostsDashboardViewModelTest {
         val viewModel = buildViewModel(repository = repository)
 
         val state = viewModel.uiState.value
+        assertEquals(listOf(INITIAL_POSTS_PAGE), requestedPages)
         assertFalse(state.baseData.isLoading)
         assertNull(state.baseData.error)
         assertNull(state.baseData.dialog)
         assertEquals(listOf(postOne, postTwo), state.posts)
+        assertEquals(1, state.currentPage)
+        assertEquals(5, state.totalItems)
+        assertEquals(3, state.totalPages)
+        assertFalse(state.hasPreviousPage)
+        assertTrue(state.hasNextPage)
+        assertTrue(state.showPaginationControls)
+    }
+
+    @Test
+    fun `NextPageClick advances to page 2 and PreviousPageClick returns to page 1`() = runTest {
+        val requestedPages = mutableListOf<Int>()
+        val repository = FakePostRepository(
+            onGetPosts = { page ->
+                requestedPages.add(page)
+                val pageData = when (page) {
+                    1 -> PaginatedPosts(posts = listOf(postOne, postTwo), totalItems = 5)
+                    2 -> PaginatedPosts(posts = listOf(postThree, postFour), totalItems = 5)
+                    else -> PaginatedPosts(posts = listOf(postFive), totalItems = 5)
+                }
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(value = NetworkResult.Success(data = pageData))
+                }
+            }
+        )
+        val viewModel = buildViewModel(repository = repository)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+
+        val pageTwoState = viewModel.uiState.value
+        assertEquals(2, pageTwoState.currentPage)
+        assertEquals(listOf(postThree, postFour), pageTwoState.posts)
+        assertTrue(pageTwoState.hasPreviousPage)
+        assertTrue(pageTwoState.hasNextPage)
+        assertTrue(pageTwoState.showPaginationControls)
+
+        viewModel.onAction(event = PostsDashboardEvent.PreviousPageClick)
+
+        val pageOneState = viewModel.uiState.value
+        assertEquals(1, pageOneState.currentPage)
+        assertEquals(listOf(postOne, postTwo), pageOneState.posts)
+        assertFalse(pageOneState.hasPreviousPage)
+        assertTrue(pageOneState.hasNextPage)
+        assertEquals(listOf(1, 2, 1), requestedPages)
+    }
+
+    @Test
+    fun `PreviousPageClick on page 1 and NextPageClick on last page do not invoke repository`() = runTest {
+        val requestedPages = mutableListOf<Int>()
+        val repository = FakePostRepository(
+            onGetPosts = { page ->
+                requestedPages.add(page)
+                val pageData = if (page == 1) {
+                    PaginatedPosts(posts = listOf(postOne, postTwo), totalItems = 3)
+                } else {
+                    PaginatedPosts(posts = listOf(postThree), totalItems = 3)
+                }
+                flow {
+                    emit(value = NetworkResult.Success(data = pageData))
+                }
+            }
+        )
+        val viewModel = buildViewModel(repository = repository)
+
+        viewModel.onAction(event = PostsDashboardEvent.PreviousPageClick)
+        assertEquals(listOf(1), requestedPages)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+        assertEquals(listOf(1, 2), requestedPages)
+        assertEquals(2, viewModel.uiState.value.currentPage)
+        assertTrue(viewModel.uiState.value.hasPreviousPage)
+        assertFalse(viewModel.uiState.value.hasNextPage)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+        assertEquals(listOf(1, 2), requestedPages)
+    }
+
+    @Test
+    fun `error on NextPageClick exposes BaseError and preserves current page and posts after DismissError`() = runTest {
+        val repository = FakePostRepository(
+            onGetPosts = { page ->
+                if (page == 1) {
+                    flow {
+                        emit(
+                            value = NetworkResult.Success(
+                                data = PaginatedPosts(
+                                    posts = listOf(postOne, postTwo),
+                                    totalItems = 4
+                                )
+                            )
+                        )
+                    }
+                } else {
+                    flow {
+                        emit(value = NetworkResult.Loading)
+                        emit(
+                            value = NetworkResult.Error(
+                                code = 500,
+                                errorTitle = "Database failure",
+                                errorBody = "{\"message\":\"Database failure\"}"
+                            )
+                        )
+                    }
+                }
+            }
+        )
+        val viewModel = buildViewModel(repository = repository)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+
+        val errorState = viewModel.uiState.value
+        assertFalse(errorState.baseData.isLoading)
+        assertEquals(1, errorState.currentPage)
+        assertEquals(4, errorState.totalItems)
+        assertEquals(listOf(postOne, postTwo), errorState.posts)
+        assertNotNull(errorState.baseData.error)
+        assertEquals(
+            UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 500"),
+            errorState.baseData.error?.errorTitle
+        )
+        assertEquals(
+            UiText.DynamicString(value = "Database failure"),
+            errorState.baseData.error?.errorBody
+        )
+
+        viewModel.onAction(event = PostsDashboardEvent.DismissError)
+
+        val dismissedState = viewModel.uiState.value
+        assertNull(dismissedState.baseData.error)
+        assertEquals(1, dismissedState.currentPage)
+        assertEquals(4, dismissedState.totalItems)
+        assertEquals(listOf(postOne, postTwo), dismissedState.posts)
+    }
+
+    @Test
+    fun `pagination clicks are ignored while loading is in flight`() = runTest {
+        val pageTwoGate = CompletableDeferred<Unit>()
+        val requestedPages = mutableListOf<Int>()
+        val repository = FakePostRepository(
+            onGetPosts = { page ->
+                requestedPages.add(page)
+                when (page) {
+                    1 -> flow {
+                        emit(
+                            value = NetworkResult.Success(
+                                data = PaginatedPosts(
+                                    posts = listOf(postOne, postTwo),
+                                    totalItems = 5
+                                )
+                            )
+                        )
+                    }
+
+                    else -> flow {
+                        emit(value = NetworkResult.Loading)
+                        pageTwoGate.await()
+                        emit(
+                            value = NetworkResult.Success(
+                                data = PaginatedPosts(
+                                    posts = listOf(postThree, postFour),
+                                    totalItems = 5
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+        )
+        val viewModel = buildViewModel(repository = repository)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+        assertTrue(viewModel.uiState.value.baseData.isLoading)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+        viewModel.onAction(event = PostsDashboardEvent.PreviousPageClick)
+        assertEquals(listOf(1, 2), requestedPages)
+
+        pageTwoGate.complete(value = Unit)
+
+        assertFalse(viewModel.uiState.value.baseData.isLoading)
+        assertEquals(2, viewModel.uiState.value.currentPage)
+    }
+
+    @Test
+    fun `empty response on out-of-range page 3 with totalItems 4 redirects to last valid page 2`() = runTest {
+        val requestedPages = mutableListOf<Int>()
+        var pageThreeCalls = 0
+        val repository = FakePostRepository(
+            onGetPosts = { page ->
+                requestedPages.add(page)
+                when (page) {
+                    1 -> flow {
+                        emit(
+                            value = NetworkResult.Success(
+                                data = PaginatedPosts(
+                                    posts = listOf(postOne, postTwo),
+                                    totalItems = 5
+                                )
+                            )
+                        )
+                    }
+
+                    2 -> flow {
+                        emit(
+                            value = NetworkResult.Success(
+                                data = PaginatedPosts(
+                                    posts = listOf(postThree, postFour),
+                                    totalItems = if (pageThreeCalls > 0) 4 else 5
+                                )
+                            )
+                        )
+                    }
+
+                    else -> {
+                        pageThreeCalls += 1
+                        flow {
+                            emit(
+                                value = NetworkResult.Success(
+                                    data = PaginatedPosts(
+                                        posts = emptyList(),
+                                        totalItems = 4
+                                    )
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        )
+        val viewModel = buildViewModel(repository = repository)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+        assertEquals(2, viewModel.uiState.value.currentPage)
+
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(1, 2, 3, 2), requestedPages)
+        assertEquals(2, state.currentPage)
+        assertEquals(4, state.totalItems)
+        assertEquals(listOf(postThree, postFour), state.posts)
+        assertTrue(state.hasPreviousPage)
+        assertFalse(state.hasNextPage)
+    }
+
+    @Test
+    fun `totalItems zero or single page hides pagination controls`() = runTest {
+        val emptyRepository = FakePostRepository(
+            onGetPosts = {
+                flow {
+                    emit(
+                        value = NetworkResult.Success(
+                            data = PaginatedPosts(
+                                posts = emptyList(),
+                                totalItems = 0
+                            )
+                        )
+                    )
+                }
+            }
+        )
+        val singlePageRepository = FakePostRepository(
+            onGetPosts = {
+                flow {
+                    emit(
+                        value = NetworkResult.Success(
+                            data = PaginatedPosts(
+                                posts = listOf(postOne, postTwo),
+                                totalItems = 2
+                            )
+                        )
+                    )
+                }
+            }
+        )
+
+        val emptyViewModel = buildViewModel(repository = emptyRepository)
+        val singlePageViewModel = buildViewModel(repository = singlePageRepository)
+
+        assertFalse(emptyViewModel.uiState.value.showPaginationControls)
+        assertEquals(1, emptyViewModel.uiState.value.totalPages)
+        assertFalse(singlePageViewModel.uiState.value.showPaginationControls)
+        assertEquals(1, singlePageViewModel.uiState.value.totalPages)
     }
 
     @Test
@@ -83,7 +396,14 @@ class PostsDashboardViewModelTest {
         val repository = FakePostRepository(
             onGetPosts = {
                 flow {
-                    emit(value = NetworkResult.Success(data = listOf(postOne, postTwo)))
+                    emit(
+                        value = NetworkResult.Success(
+                            data = PaginatedPosts(
+                                posts = listOf(postOne, postTwo),
+                                totalItems = 2
+                            )
+                        )
+                    )
                 }
             },
             onDeletePost = {
@@ -125,7 +445,14 @@ class PostsDashboardViewModelTest {
         val repository = FakePostRepository(
             onGetPosts = {
                 flow {
-                    emit(value = NetworkResult.Success(data = listOf(postOne)))
+                    emit(
+                        value = NetworkResult.Success(
+                            data = PaginatedPosts(
+                                posts = listOf(postOne),
+                                totalItems = 1
+                            )
+                        )
+                    )
                 }
             },
             onDeletePost = {
@@ -146,18 +473,26 @@ class PostsDashboardViewModelTest {
     }
 
     @Test
-    fun `ConfirmDeletePost removes post preserving order and transitions to empty when last item deleted`() = runTest {
-        var getPostsCallCount = 0
-        val deletedIds = mutableListOf<String>()
+    fun `ConfirmDeletePost on 200 OK deleting only item on page 2 reloads page 1`() = runTest {
+        val backendPosts = mutableListOf(postOne, postTwo, postThree)
+        val requestedPages = mutableListOf<Int>()
         val repository = FakePostRepository(
-            onGetPosts = {
-                getPostsCallCount += 1
+            onGetPosts = { page ->
+                requestedPages.add(page)
                 flow {
-                    emit(value = NetworkResult.Success(data = listOf(postOne, postTwo, postThree)))
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Success(
+                            data = sliceBackendPosts(
+                                allPosts = backendPosts,
+                                page = page
+                            )
+                        )
+                    )
                 }
             },
             onDeletePost = { postId ->
-                deletedIds.add(postId)
+                backendPosts.removeAll { it.id == postId }
                 flow {
                     emit(value = NetworkResult.Loading)
                     emit(value = NetworkResult.Success(data = Unit))
@@ -166,41 +501,92 @@ class PostsDashboardViewModelTest {
         )
         val viewModel = buildViewModel(repository = repository)
 
-        viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postTwo.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+        assertEquals(2, viewModel.uiState.value.currentPage)
+        assertEquals(listOf(postThree), viewModel.uiState.value.posts)
 
-        assertEquals(listOf(postTwo.id), deletedIds)
-        assertEquals(1, getPostsCallCount)
-        assertFalse(viewModel.uiState.value.baseData.isLoading)
-        assertNull(viewModel.uiState.value.baseData.dialog)
-        assertNull(viewModel.uiState.value.pendingDeletePostId)
-        assertEquals(listOf(postOne, postThree), viewModel.uiState.value.posts)
-
-        viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postThree.id))
         viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
 
-        assertTrue(viewModel.uiState.value.posts.isEmpty())
-        assertFalse(viewModel.uiState.value.baseData.isLoading)
-        assertEquals(1, getPostsCallCount)
+        val state = viewModel.uiState.value
+        assertEquals(listOf(1, 2, 1), requestedPages)
+        assertFalse(state.baseData.isLoading)
+        assertEquals(1, state.currentPage)
+        assertEquals(2, state.totalItems)
+        assertEquals(listOf(postOne, postTwo), state.posts)
+        assertFalse(state.showPaginationControls)
+    }
+
+    @Test
+    fun `ConfirmDeletePost on 200 OK deleting item on page 1 with 3 total items reloads page 1`() = runTest {
+        val backendPosts = mutableListOf(postOne, postTwo, postThree)
+        val requestedPages = mutableListOf<Int>()
+        val deletedIds = mutableListOf<String>()
+        val repository = FakePostRepository(
+            onGetPosts = { page ->
+                requestedPages.add(page)
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Success(
+                            data = sliceBackendPosts(
+                                allPosts = backendPosts,
+                                page = page
+                            )
+                        )
+                    )
+                }
+            },
+            onDeletePost = { postId ->
+                deletedIds.add(postId)
+                backendPosts.removeAll { it.id == postId }
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(value = NetworkResult.Success(data = Unit))
+                }
+            }
+        )
+        val viewModel = buildViewModel(repository = repository)
+
+        viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(postOne.id), deletedIds)
+        assertEquals(listOf(1, 1), requestedPages)
+        assertFalse(state.baseData.isLoading)
+        assertNull(state.baseData.dialog)
+        assertNull(state.pendingDeletePostId)
+        assertEquals(1, state.currentPage)
+        assertEquals(2, state.totalItems)
+        assertEquals(listOf(postTwo, postThree), state.posts)
+        assertFalse(state.showPaginationControls)
     }
 
     @Test
     fun `ConfirmDeletePost drops concurrent delete actions while deletion is in flight`() = runTest {
         val gate = CompletableDeferred<Unit>()
+        val backendPosts = mutableListOf(postOne, postTwo)
         var deleteCallCount = 0
         val repository = FakePostRepository(
-            onGetPosts = {
+            onGetPosts = { page ->
                 flow {
-                    emit(value = NetworkResult.Success(data = listOf(postOne, postTwo)))
+                    emit(
+                        value = NetworkResult.Success(
+                            data = sliceBackendPosts(
+                                allPosts = backendPosts,
+                                page = page
+                            )
+                        )
+                    )
                 }
             },
-            onDeletePost = {
+            onDeletePost = { postId ->
                 deleteCallCount += 1
                 flow {
                     emit(value = NetworkResult.Loading)
                     gate.await()
+                    backendPosts.removeAll { it.id == postId }
                     emit(value = NetworkResult.Success(data = Unit))
                 }
             }
@@ -225,17 +611,30 @@ class PostsDashboardViewModelTest {
 
         assertFalse(viewModel.uiState.value.baseData.isLoading)
         assertEquals(listOf(postTwo), viewModel.uiState.value.posts)
+        assertEquals(1, viewModel.uiState.value.totalItems)
     }
 
     @Test
-    fun `ConfirmDeletePost on 404 exposes clean error and removes stale post locally`() = runTest {
+    fun `ConfirmDeletePost on 404 keeps error visible removes item locally and resyncs valid page on DismissError`() = runTest {
+        val backendPosts = mutableListOf(postOne, postTwo, postThree)
+        val requestedPages = mutableListOf<Int>()
         val repository = FakePostRepository(
-            onGetPosts = {
+            onGetPosts = { page ->
+                requestedPages.add(page)
                 flow {
-                    emit(value = NetworkResult.Success(data = listOf(postOne, postTwo)))
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Success(
+                            data = sliceBackendPosts(
+                                allPosts = backendPosts,
+                                page = page
+                            )
+                        )
+                    )
                 }
             },
-            onDeletePost = {
+            onDeletePost = { postId ->
+                backendPosts.removeAll { it.id == postId }
                 flow {
                     emit(value = NetworkResult.Loading)
                     emit(
@@ -250,13 +649,19 @@ class PostsDashboardViewModelTest {
         )
         val viewModel = buildViewModel(repository = repository)
 
-        viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
+        viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+        assertEquals(2, viewModel.uiState.value.currentPage)
+        assertEquals(listOf(postThree), viewModel.uiState.value.posts)
+
+        viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postThree.id))
         viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
 
-        val state = viewModel.uiState.value
-        assertFalse(state.baseData.isLoading)
-        assertEquals(listOf(postTwo), state.posts)
-        val error = state.baseData.error
+        val errorState = viewModel.uiState.value
+        assertEquals(listOf(1, 2), requestedPages)
+        assertFalse(errorState.baseData.isLoading)
+        assertTrue(errorState.posts.isEmpty())
+        assertEquals(2, errorState.totalItems)
+        val error = errorState.baseData.error
         assertNotNull(error)
         assertEquals(
             UiText.DynamicString(value = "$ERROR_HTTP_PREFIX $HTTP_STATUS_NOT_FOUND"),
@@ -268,14 +673,33 @@ class PostsDashboardViewModelTest {
         )
         val bodyText = (error?.errorBody as? UiText.DynamicString)?.value
         assertFalse(bodyText?.contains(other = "{") == true)
+
+        viewModel.onAction(event = PostsDashboardEvent.DismissError)
+
+        val resyncedState = viewModel.uiState.value
+        assertEquals(listOf(1, 2, 1), requestedPages)
+        assertNull(resyncedState.baseData.error)
+        assertFalse(resyncedState.baseData.isLoading)
+        assertEquals(1, resyncedState.currentPage)
+        assertEquals(2, resyncedState.totalItems)
+        assertEquals(listOf(postOne, postTwo), resyncedState.posts)
     }
 
     @Test
-    fun `ConfirmDeletePost on 500 or network error preserves posts and DismissError clears error`() = runTest {
+    fun `ConfirmDeletePost on 500 or network error preserves posts and DismissError does not resync`() = runTest {
+        val requestedPages = mutableListOf<Int>()
         val repository = FakePostRepository(
-            onGetPosts = {
+            onGetPosts = { page ->
+                requestedPages.add(page)
                 flow {
-                    emit(value = NetworkResult.Success(data = listOf(postOne, postTwo)))
+                    emit(
+                        value = NetworkResult.Success(
+                            data = PaginatedPosts(
+                                posts = listOf(postOne, postTwo),
+                                totalItems = 2
+                            )
+                        )
+                    )
                 }
             },
             onDeletePost = {
@@ -299,6 +723,7 @@ class PostsDashboardViewModelTest {
         val errorState = viewModel.uiState.value
         assertFalse(errorState.baseData.isLoading)
         assertEquals(listOf(postOne, postTwo), errorState.posts)
+        assertEquals(2, errorState.totalItems)
         assertNotNull(errorState.baseData.error)
         assertEquals(
             UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 500"),
@@ -315,6 +740,77 @@ class PostsDashboardViewModelTest {
 
         assertNull(viewModel.uiState.value.baseData.error)
         assertEquals(listOf(postOne, postTwo), viewModel.uiState.value.posts)
+        assertEquals(listOf(1), requestedPages)
+    }
+
+    @Test
+    fun `ConfirmDeletePost 200 OK followed by reload network error removes deleted post optimistically`() = runTest {
+        var getPostsCalls = 0
+        val repository = FakePostRepository(
+            onGetPosts = {
+                getPostsCalls += 1
+                if (getPostsCalls == 1) {
+                    flow {
+                        emit(
+                            value = NetworkResult.Success(
+                                data = PaginatedPosts(
+                                    posts = listOf(postOne, postTwo),
+                                    totalItems = 3
+                                )
+                            )
+                        )
+                    }
+                } else {
+                    flow {
+                        emit(value = NetworkResult.Loading)
+                        emit(
+                            value = NetworkResult.Error(
+                                code = 500,
+                                errorTitle = "Temporary reload failure",
+                                errorBody = "{\"message\":\"Temporary reload failure\"}"
+                            )
+                        )
+                    }
+                }
+            },
+            onDeletePost = {
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(value = NetworkResult.Success(data = Unit))
+                }
+            }
+        )
+        val viewModel = buildViewModel(repository = repository)
+
+        viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+
+        val state = viewModel.uiState.value
+        assertEquals(2, getPostsCalls)
+        assertFalse(state.baseData.isLoading)
+        assertNotNull(state.baseData.error)
+        assertEquals(listOf(postTwo), state.posts)
+        assertEquals(2, state.totalItems)
+    }
+
+    private fun sliceBackendPosts(
+        allPosts: List<Post>,
+        page: Int,
+        perPage: Int = 2
+    ): PaginatedPosts {
+        val startIndex = ((page - 1) * perPage).coerceAtLeast(minimumValue = 0)
+        val pagePosts = if (startIndex >= allPosts.size) {
+            emptyList()
+        } else {
+            allPosts.subList(
+                fromIndex = startIndex,
+                toIndex = (startIndex + perPage).coerceAtMost(maximumValue = allPosts.size)
+            ).toList()
+        }
+        return PaginatedPosts(
+            posts = pagePosts,
+            totalItems = allPosts.size
+        )
     }
 
     private fun buildViewModel(
@@ -327,14 +823,24 @@ class PostsDashboardViewModelTest {
     }
 
     private class FakePostRepository(
-        private val onGetPosts: () -> Flow<NetworkResult<List<Post>>> = {
-            flow { emit(value = NetworkResult.Success(data = emptyList())) }
+        private val onGetPosts: (Int) -> Flow<NetworkResult<PaginatedPosts>> = {
+            flow {
+                emit(
+                    value = NetworkResult.Success(
+                        data = PaginatedPosts(
+                            posts = emptyList(),
+                            totalItems = 0
+                        )
+                    )
+                )
+            }
         },
         private val onDeletePost: (String) -> Flow<NetworkResult<Unit>> = {
             flow { emit(value = NetworkResult.Success(data = Unit)) }
         }
     ) : PostRepository {
-        override fun getPosts(): Flow<NetworkResult<List<Post>>> = onGetPosts()
+        override fun getPosts(page: Int): Flow<NetworkResult<PaginatedPosts>> =
+            onGetPosts(page)
 
         override fun getPostById(postId: String): Flow<NetworkResult<Post>> =
             flow { emit(value = NetworkResult.Loading) }
