@@ -73,3 +73,33 @@ const val IMAGE_EXT_JPEG = "jpeg"
 const val DEFAULT_POST_IMAGE_FILENAME_PNG = "post_image.png"
 
 const val DEFAULT_POST_IMAGE_FILENAME_JPG = "post_image.jpg"
+
+const val AUTH_SIGNUP_API_ENDPOINT = "auth/signup"
+
+const val AUTH_EMAIL_DTO = "email"
+
+const val AUTH_PASSWORD_DTO = "password"
+
+const val AUTH_NAME_DTO = "name"
+
+const val AUTH_RESPONSE_MESSAGE_DTO = "message"
+
+const val AUTH_USER_ID_DTO = "userId"
+
+const val AUTH_PASSWORD_MIN_LENGTH = 5
+
+const val AUTH_EMAIL_REGEX_PATTERN = "^[A-Za-z0-9+_.-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}$"
+
+const val API_ERROR_DATA_MSG_KEY = "msg"
+
+const val API_ERROR_DATA_MESSAGE_KEY = "message"
+
+const val API_ERROR_DATA_ERROR_KEY = "error"
+
+const val API_ERROR_DATA_PATH_KEY = "path"
+
+const val API_ERROR_DATA_PARAM_KEY = "param"
+
+const val API_ERROR_GENERIC_INVALID_VALUE = "Invalid value"
+
+const val API_ERROR_DETAIL_BULLET_PREFIX = "• "

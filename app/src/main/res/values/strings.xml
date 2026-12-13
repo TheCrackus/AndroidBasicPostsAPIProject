@@ -66,4 +66,18 @@
     <string name="post_detail_error_message">No se pudo cargar el detalle del post</string>
     <string name="btn_retry_post_detail">Reintentar</string>
     <string name="btn_back_to_feed">Volver al Feed</string>
+
+    <!-- UI Elements for Authentication -->
+    <string name="nav_login">Login</string>
+    <string name="nav_signup">Signup</string>
+    <string name="auth_label_email">YOUR E-MAIL</string>
+    <string name="auth_label_name">YOUR NAME</string>
+    <string name="auth_label_password">PASSWORD</string>
+    <string name="auth_btn_login">LOGIN</string>
+    <string name="auth_btn_signup">SIGNUP</string>
+    <string name="auth_error_invalid_email">Please, enter a valid email!</string>
+    <string name="auth_error_empty_name">Please, enter your name.</string>
+    <string name="auth_error_short_password">Password must be at least 5 characters.</string>
+    <string name="auth_signup_success_title">Account Created</string>
+    <string name="auth_signup_success_message">User was created! You can now log in.</string>
 </resources>

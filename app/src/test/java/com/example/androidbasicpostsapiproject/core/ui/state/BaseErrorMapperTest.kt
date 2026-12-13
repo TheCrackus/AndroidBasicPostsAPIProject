@@ -154,4 +154,226 @@ class BaseErrorMapperTest {
         assertEquals("$ERROR_HTTP_PREFIX 422", error.errorTitle)
         assertEquals("Validation failed!", error.errorBody)
     }
+
+    @Test
+    fun `safeApiCall and toBaseError combine message with single express-validator data detail`() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+            val bodyJson = """
+                {
+                  "message": "Validation failed!",
+                  "data": [
+                    {
+                      "type": "field",
+                      "value": "test@test.com",
+                      "msg": "Email address already exists!",
+                      "path": "email",
+                      "location": "body"
+                    }
+                  ]
+                }
+            """.trimIndent()
+
+            val result = safeApiCall<String>(dispatcher = dispatcher) {
+                Response.error(
+                    422,
+                    bodyJson.toResponseBody(contentType = JSON_MEDIA_TYPE.toMediaType())
+                )
+            }
+
+            assertTrue(result is NetworkResult.Error)
+            val error = result as NetworkResult.Error
+            assertEquals(422, error.code)
+            assertEquals("$ERROR_HTTP_PREFIX 422", error.errorTitle)
+            assertEquals(
+                "Validation failed!\n• Email address already exists!",
+                error.errorBody
+            )
+
+            val baseError = error.toBaseError()
+            assertEquals(
+                UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 422"),
+                baseError.errorTitle
+            )
+            assertEquals(
+                UiText.DynamicString(value = "Validation failed!\n• Email address already exists!"),
+                baseError.errorBody
+            )
+        }
+
+    @Test
+    fun `safeApiCall combines multiple express-validator errors with path context for Invalid value and deduplicates`() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+            val bodyJson = """
+                {
+                  "message": "Validation failed!",
+                  "data": [
+                    {
+                      "type": "field",
+                      "value": "bad",
+                      "msg": "Please, enter a valid email!",
+                      "path": "email",
+                      "location": "body"
+                    },
+                    {
+                      "type": "field",
+                      "value": "123",
+                      "msg": "Invalid value",
+                      "path": "password",
+                      "location": "body"
+                    },
+                    {
+                      "type": "field",
+                      "value": "",
+                      "msg": "Invalid value",
+                      "param": "name",
+                      "location": "body"
+                    },
+                    {
+                      "type": "field",
+                      "value": "bad",
+                      "msg": "Please, enter a valid email!",
+                      "path": "email",
+                      "location": "body"
+                    },
+                    {
+                      "msg": "Validation failed!"
+                    }
+                  ]
+                }
+            """.trimIndent()
+
+            val result = safeApiCall<String>(dispatcher = dispatcher) {
+                Response.error(
+                    422,
+                    bodyJson.toResponseBody(contentType = JSON_MEDIA_TYPE.toMediaType())
+                )
+            }
+
+            assertTrue(result is NetworkResult.Error)
+            val error = result as NetworkResult.Error
+            assertEquals(
+                "Validation failed!\n• Please, enter a valid email!\n• password: Invalid value\n• name: Invalid value",
+                error.errorBody
+            )
+        }
+
+    @Test
+    fun `safeApiCall preserves base message when data is empty array or null`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+
+        val emptyArrayResult = safeApiCall<String>(dispatcher = dispatcher) {
+            Response.error(
+                422,
+                """{"message":"Validation failed!","data":[]}""".toResponseBody(
+                    contentType = JSON_MEDIA_TYPE.toMediaType()
+                )
+            )
+        }
+        val nullDataResult = safeApiCall<String>(dispatcher = dispatcher) {
+            Response.error(
+                422,
+                """{"message":"Validation failed!","data":null}""".toResponseBody(
+                    contentType = JSON_MEDIA_TYPE.toMediaType()
+                )
+            )
+        }
+
+        val emptyArrayError = emptyArrayResult as NetworkResult.Error
+        assertEquals("$ERROR_HTTP_PREFIX 422", emptyArrayError.errorTitle)
+        assertEquals("Validation failed!", emptyArrayError.errorBody)
+
+        val nullDataError = nullDataResult as NetworkResult.Error
+        assertEquals("$ERROR_HTTP_PREFIX 422", nullDataError.errorTitle)
+        assertEquals("Validation failed!", nullDataError.errorBody)
+    }
+
+    @Test
+    fun `safeApiCall extracts detail when data is a plain string`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+
+        val result = safeApiCall<String>(dispatcher = dispatcher) {
+            Response.error(
+                422,
+                """{"message":"Validation failed!","data":"Email address already exists!"}"""
+                    .toResponseBody(contentType = JSON_MEDIA_TYPE.toMediaType())
+            )
+        }
+
+        val error = result as NetworkResult.Error
+        assertEquals(
+            "Validation failed!\n• Email address already exists!",
+            error.errorBody
+        )
+    }
+
+    @Test
+    fun `safeApiCall extracts detail when data is a JSON object`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+
+        val result = safeApiCall<String>(dispatcher = dispatcher) {
+            Response.error(
+                422,
+                """{"message":"Validation failed!","data":{"path":"password","msg":"Invalid value"}}"""
+                    .toResponseBody(contentType = JSON_MEDIA_TYPE.toMediaType())
+            )
+        }
+
+        val error = result as NetworkResult.Error
+        assertEquals(
+            "Validation failed!\n• password: Invalid value",
+            error.errorBody
+        )
+    }
+
+    @Test
+    fun `safeApiCall safely ignores unexpected data structures without leaking raw JSON`() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+
+            val unexpectedWithMessage = safeApiCall<String>(dispatcher = dispatcher) {
+                Response.error(
+                    422,
+                    """{"message":"Validation failed!","data":[123,true,{"foo":"bar"}]}"""
+                        .toResponseBody(contentType = JSON_MEDIA_TYPE.toMediaType())
+                )
+            }
+            val unexpectedWithoutMessage = safeApiCall<String>(dispatcher = dispatcher) {
+                Response.error(
+                    422,
+                    """{"data":{"unexpected":42}}""".toResponseBody(
+                        contentType = JSON_MEDIA_TYPE.toMediaType()
+                    )
+                )
+            }
+
+            val withMsgError = unexpectedWithMessage as NetworkResult.Error
+            assertEquals("Validation failed!", withMsgError.errorBody)
+
+            val withoutMsgError = unexpectedWithoutMessage as NetworkResult.Error
+            assertNull(withoutMsgError.errorBody)
+            val baseError = withoutMsgError.toBaseError()
+            assertTrue(baseError.errorBody is UiText.DynamicString)
+            val renderedBody = (baseError.errorBody as UiText.DynamicString).value
+            assertTrue(!renderedBody.startsWith(prefix = "{"))
+            assertTrue(!renderedBody.startsWith(prefix = "["))
+        }
+
+    @Test
+    fun `safeApiCall returns clean detail when data is present and base message is absent`() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+
+            val singleDetailResult = safeApiCall<String>(dispatcher = dispatcher) {
+                Response.error(
+                    422,
+                    """{"data":[{"msg":"Email address already exists!","path":"email"}]}"""
+                        .toResponseBody(contentType = JSON_MEDIA_TYPE.toMediaType())
+                )
+            }
+
+            val singleError = singleDetailResult as NetworkResult.Error
+            assertEquals("Email address already exists!", singleError.errorBody)
+        }
 }

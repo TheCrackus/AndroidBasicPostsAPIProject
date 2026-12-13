@@ -6,6 +6,7 @@ import com.example.androidbasicpostsapiproject.core.constants.JSON_MEDIA_TYPE
 import com.example.androidbasicpostsapiproject.core.constants.POST_TIMEOUT_SECONDS
 import com.example.androidbasicpostsapiproject.core.coroutines.DefaultDispatcherProvider
 import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvider
+import com.example.androidbasicpostsapiproject.data.remote.api.AuthApiService
 import com.example.androidbasicpostsapiproject.data.remote.api.PostsApiService
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -66,5 +67,9 @@ val networkModule = module {
 
     single<PostsApiService> {
         get<Retrofit>().create(PostsApiService::class.java)
+    }
+
+    single<AuthApiService> {
+        get<Retrofit>().create(AuthApiService::class.java)
     }
 }

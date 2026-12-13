@@ -1,6 +1,7 @@
 package com.example.androidbasicpostsapiproject.core.network
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Represents the lifecycle state and outcome of an asynchronous network operation.
@@ -42,10 +43,13 @@ sealed class NetworkResult<out T> {
  * @property message Primary error message returned by the API, if present.
  * @property error Fallback error field returned by some endpoints, if present.
  * @property statusCode Optional status code included inside the JSON error payload.
+ * @property data Optional polymorphic validation or detail payload (e.g. `express-validator`
+ * array, nested object, or plain string) returned by the backend global error handler.
  */
 @Serializable
 data class GenericApiErrorResponse(
     val message: String? = null,
     val error: String? = null,
-    val statusCode: Int? = null
+    val statusCode: Int? = null,
+    val data: JsonElement? = null
 )

@@ -1,0 +1,40 @@
+package com.example.androidbasicpostsapiproject.data.remote.model
+
+import com.example.androidbasicpostsapiproject.core.constants.AUTH_EMAIL_DTO
+import com.example.androidbasicpostsapiproject.core.constants.AUTH_NAME_DTO
+import com.example.androidbasicpostsapiproject.core.constants.AUTH_PASSWORD_DTO
+import com.example.androidbasicpostsapiproject.core.constants.AUTH_RESPONSE_MESSAGE_DTO
+import com.example.androidbasicpostsapiproject.core.constants.AUTH_USER_ID_DTO
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * JSON request payload sent to `PUT /auth/signup` to register a new user account.
+ *
+ * @property email User email address.
+ * @property password Plaintext password transmitted over the request body for server-side hashing.
+ * @property name User display name.
+ */
+@Serializable
+data class SignupRequestDto(
+    @SerialName(value = AUTH_EMAIL_DTO)
+    val email: String,
+    @SerialName(value = AUTH_PASSWORD_DTO)
+    val password: String,
+    @SerialName(value = AUTH_NAME_DTO)
+    val name: String
+)
+
+/**
+ * JSON response envelope returned by `PUT /auth/signup` on `201 Created`.
+ *
+ * @property message Server confirmation message, if present.
+ * @property userId Identifier of the newly created user, if present.
+ */
+@Serializable
+data class SignupResponseDto(
+    @SerialName(value = AUTH_RESPONSE_MESSAGE_DTO)
+    val message: String? = null,
+    @SerialName(value = AUTH_USER_ID_DTO)
+    val userId: String? = null
+)
