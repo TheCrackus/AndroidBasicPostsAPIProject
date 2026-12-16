@@ -40,6 +40,8 @@ const val POST_IMAGE_URL_DTO = "imageUrl"
 
 const val POST_CREATOR_DTO = "creator"
 
+const val POST_CREATOR_ID_DTO = "_id"
+
 const val POST_CREATOR_NAME_DTO = "name"
 
 const val POST_CREATED_AT_DTO = "createdAt"
@@ -84,7 +86,21 @@ const val AUTH_NAME_DTO = "name"
 
 const val AUTH_RESPONSE_MESSAGE_DTO = "message"
 
+const val AUTH_TOKEN_DTO = "token"
+
 const val AUTH_USER_ID_DTO = "userId"
+
+const val USER_SESSION_DATASTORE_NAME = "user_session"
+
+const val SESSION_TOKEN_KEY = "auth_token"
+
+const val SESSION_USER_ID_KEY = "auth_user_id"
+
+const val SESSION_EXPIRES_AT_KEY = "auth_expires_at_millis"
+
+const val SESSION_DURATION_MILLIS = 3_600_000L
+
+const val APPLICATION_SCOPE_QUALIFIER = "applicationScope"
 
 const val AUTH_PASSWORD_MIN_LENGTH = 5
 

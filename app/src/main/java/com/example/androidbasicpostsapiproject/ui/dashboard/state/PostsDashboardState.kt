@@ -12,6 +12,8 @@ import com.example.androidbasicpostsapiproject.domain.model.Post
  *
  * @property baseData Shared loading, error, and confirmation/notification dialog state.
  * @property posts Current ordered list of posts displayed in the active page of the dashboard feed.
+ * @property currentUserId Identifier of the currently authenticated user used to gate edit/delete
+ * actions to posts owned by the active session.
  * @property currentPage 1-based index of the currently displayed page.
  * @property totalItems Total number of posts available across all pages reported by the backend.
  * @property perPage Fixed page size matching the backend pagination contract.
@@ -22,6 +24,7 @@ import com.example.androidbasicpostsapiproject.domain.model.Post
 data class PostsDashboardState(
     override val baseData: BaseData = BaseData(),
     val posts: List<Post> = emptyList(),
+    val currentUserId: String = BASE_EMPTY_STRING,
     val currentPage: Int = INITIAL_POSTS_PAGE,
     val totalItems: Int = 0,
     val perPage: Int = DEFAULT_POSTS_PER_PAGE,

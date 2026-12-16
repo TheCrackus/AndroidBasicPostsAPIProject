@@ -59,6 +59,7 @@ enum class TopBarSection {
  * @param onLoginClick Callback invoked when the `Login` action button in the app bar is tapped.
  * @param onSignupClick Callback invoked when the `Signup` action button in the app bar is tapped.
  * @param onFeedClick Callback invoked when the `Feed` action button in the app bar is tapped.
+ * @param onLogoutClick Callback invoked when the `Logout` action button in the app bar is tapped.
  * @param content Main screen or navigation host rendered inside the scaffold body.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +72,7 @@ fun BaseContainer(
     onLoginClick: () -> Unit = {},
     onSignupClick: () -> Unit = {},
     onFeedClick: () -> Unit = {},
+    onLogoutClick: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     Scaffold(
@@ -159,7 +161,7 @@ fun BaseContainer(
                                 )
                             }
 
-                            TextButton(onClick = { /* TODO: Logout action */ }) {
+                            TextButton(onClick = onLogoutClick) {
                                 Text(
                                     text = stringResource(id = R.string.nav_logout),
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,

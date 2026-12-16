@@ -228,6 +228,7 @@ fun PostsDashboardScreen(
                 ) { _, post ->
                     PostItemCard(
                         post = post,
+                        currentUserId = uiState.currentUserId,
                         isActionsEnabled = !uiState.baseData.isLoading,
                         onViewClick = {
                             onAction(
@@ -364,6 +365,7 @@ private fun NewPostActionButton(
 @Composable
 private fun PostItemCard(
     post: Post,
+    currentUserId: String,
     onViewClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -371,6 +373,8 @@ private fun PostItemCard(
     isActionsEnabled: Boolean = true
 ) {
     val creatorName = post.creator?.name ?: stringResource(id = R.string.default_post_creator)
+    val creatorId = post.creator?.id.orEmpty()
+    val canModify = creatorId.isNotBlank() && creatorId == currentUserId
 
     val formattedDate = formatPostDate(dateString = post.createdAt)
         ?: stringResource(id = R.string.invalid_post_date)
@@ -429,34 +433,36 @@ private fun PostItemCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(width = SPACING_SMALL))
+                if (canModify) {
+                    Spacer(modifier = Modifier.width(width = SPACING_SMALL))
 
-                TextButton(
-                    onClick = onEditClick,
-                    enabled = isActionsEnabled,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.btn_edit_post),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
+                    TextButton(
+                        onClick = onEditClick,
+                        enabled = isActionsEnabled,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.btn_edit_post),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
 
-                Spacer(modifier = Modifier.width(width = SPACING_SMALL))
+                    Spacer(modifier = Modifier.width(width = SPACING_SMALL))
 
-                TextButton(
-                    onClick = onDeleteClick,
-                    enabled = isActionsEnabled,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.btn_delete_post),
-                        style = MaterialTheme.typography.labelMedium
-                    )
+                    TextButton(
+                        onClick = onDeleteClick,
+                        enabled = isActionsEnabled,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.btn_delete_post),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
         }
@@ -572,6 +578,7 @@ private fun PostsDashboardPreview() {
         PostsDashboardScreen(
             uiState = PostsDashboardState(
                 statusText = BASE_EMPTY_STRING,
+                currentUserId = "user-1",
                 currentPage = 1,
                 totalItems = 5,
                 posts = listOf(
@@ -581,6 +588,7 @@ private fun PostsDashboardPreview() {
                         content = "This is the first post created in the system!",
                         imageUrl = null,
                         creator = Creator(
+                            id = "user-1",
                             name = "Edgar"
                         ),
                         createdAt = BASE_EMPTY_STRING
@@ -591,6 +599,7 @@ private fun PostsDashboardPreview() {
                         content = "Exploring the full potential of Android Jetpack Compose.",
                         imageUrl = null,
                         creator = Creator(
+                            id = "user-2",
                             name = "Admin"
                         ),
                         createdAt = "2026-11-18T10:00:00.000Z"

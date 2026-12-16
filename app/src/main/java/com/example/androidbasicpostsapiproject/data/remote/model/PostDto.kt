@@ -5,6 +5,7 @@ import com.example.androidbasicpostsapiproject.core.constants.POSTS_TOTAL_ITEMS_
 import com.example.androidbasicpostsapiproject.core.constants.POST_CONTENT_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_CREATED_AT_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_CREATOR_DTO
+import com.example.androidbasicpostsapiproject.core.constants.POST_CREATOR_ID_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_CREATOR_NAME_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_ID_DTO
 import com.example.androidbasicpostsapiproject.core.constants.POST_IMAGE_URL_DTO
@@ -45,6 +46,7 @@ data class PostsResponseDto(
 
 @Serializable
 data class CreatorDto(
+    @SerialName(value = POST_CREATOR_ID_DTO) val id: String? = null,
     @SerialName(value = POST_CREATOR_NAME_DTO) val name: String? = null
 )
 

@@ -17,11 +17,16 @@ import com.example.androidbasicpostsapiproject.domain.model.Post
  * Maps a network [CreatorDto] into a pure domain [Creator].
  *
  * Returns `null` when [CreatorDto.name] is missing or blank so the UI layer can provide a
- * localized fallback (e.g. `R.string.default_post_creator`).
+ * localized fallback (e.g. `R.string.default_post_creator`). Trims [CreatorDto.id] and normalizes
+ * missing identifiers to an empty string.
  */
 fun CreatorDto.toDomain(): Creator? {
     val normalizedName = this.name?.trim()?.takeIf { it.isNotBlank() } ?: return null
-    return Creator(name = normalizedName)
+    val normalizedId = this.id?.trim().orEmpty()
+    return Creator(
+        id = normalizedId,
+        name = normalizedName
+    )
 }
 
 /**

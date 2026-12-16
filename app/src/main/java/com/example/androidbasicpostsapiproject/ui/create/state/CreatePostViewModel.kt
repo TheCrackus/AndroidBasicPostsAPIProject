@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
+import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_UNAUTHORIZED
 import com.example.androidbasicpostsapiproject.core.constants.MAX_POST_IMAGE_SIZE_BYTES
 import com.example.androidbasicpostsapiproject.core.constants.POST_ID_PATH_PARAM
 import com.example.androidbasicpostsapiproject.core.constants.SUPPORTED_IMAGE_MIME_TYPES
@@ -187,12 +188,18 @@ class CreatePostViewModel(
 
                     is NetworkResult.Error ->
                         updateState {
+                            val resolvedError = if (result.code == HTTP_STATUS_UNAUTHORIZED) {
+                                null
+                            } else {
+                                result.toBaseError()
+                            }
+
                             copy(
                                 baseData = BaseData(
-                                    error = result.toBaseError()
+                                    error = resolvedError
                                 ),
                                 isLoadingInitialPost = false,
-                                hasLoadError = true,
+                                hasLoadError = result.code != HTTP_STATUS_UNAUTHORIZED,
                                 shouldRefreshFeedOnExit = shouldRefreshFeedOnExit ||
                                     result.code == HTTP_STATUS_NOT_FOUND
                             )
@@ -426,9 +433,15 @@ class CreatePostViewModel(
 
             is NetworkResult.Error ->
                 updateState {
+                    val resolvedError = if (result.code == HTTP_STATUS_UNAUTHORIZED) {
+                        null
+                    } else {
+                        result.toBaseError()
+                    }
+
                     copy(
                         baseData = BaseData(
-                            error = result.toBaseError()
+                            error = resolvedError
                         ),
                         shouldRefreshFeedOnExit = shouldRefreshFeedOnExit ||
                             result.code == HTTP_STATUS_NOT_FOUND

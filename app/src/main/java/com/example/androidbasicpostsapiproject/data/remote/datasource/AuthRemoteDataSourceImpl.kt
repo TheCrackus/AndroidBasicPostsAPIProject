@@ -4,6 +4,8 @@ import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvide
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.network.safeApiCall
 import com.example.androidbasicpostsapiproject.data.remote.api.AuthApiService
+import com.example.androidbasicpostsapiproject.data.remote.model.LoginRequestDto
+import com.example.androidbasicpostsapiproject.data.remote.model.LoginResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupResponseDto
 import kotlinx.serialization.json.Json
@@ -21,6 +23,15 @@ class AuthRemoteDataSourceImpl(
     private val dispatchers: DispatcherProvider,
     private val json: Json
 ) : AuthRemoteDataSource {
+
+    override suspend fun login(request: LoginRequestDto): NetworkResult<LoginResponseDto> {
+        return safeApiCall(
+            dispatcher = dispatchers.io,
+            json = json
+        ) {
+            apiService.login(request = request)
+        }
+    }
 
     override suspend fun signup(request: SignupRequestDto): NetworkResult<SignupResponseDto> {
         return safeApiCall(

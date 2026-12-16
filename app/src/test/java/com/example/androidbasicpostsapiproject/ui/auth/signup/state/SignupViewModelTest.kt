@@ -8,6 +8,7 @@ import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UserSession
 import com.example.androidbasicpostsapiproject.domain.repository.AuthRepository
 import com.example.androidbasicpostsapiproject.domain.usecase.SignupUseCase
 import com.example.androidbasicpostsapiproject.testing.MainDispatcherRule
@@ -342,6 +343,11 @@ class SignupViewModelTest {
         }
     ): SignupViewModel {
         val repository = object : AuthRepository {
+            override fun login(
+                email: String,
+                password: String
+            ): Flow<NetworkResult<UserSession>> = flow { emit(value = NetworkResult.Loading) }
+
             override fun signup(
                 email: String,
                 password: String,

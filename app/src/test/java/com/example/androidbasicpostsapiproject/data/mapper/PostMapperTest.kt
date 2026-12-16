@@ -167,4 +167,40 @@ class PostMapperTest {
         assertEquals(1, nullTotalResult.totalItems)
         assertEquals(0, negativeTotalResult.totalItems)
     }
+
+    @Test
+    fun `CreatorDto toDomain maps trimmed id and name`() {
+        val dto = CreatorDto(
+            id = "  u1  ",
+            name = "  Edgar  "
+        )
+
+        val creator = dto.toDomain()
+
+        assertNotNull(creator)
+        assertEquals("u1", creator?.id)
+        assertEquals("Edgar", creator?.name)
+    }
+
+    @Test
+    fun `CreatorDto toDomain normalizes null id to empty string and returns null when name is blank`() {
+        val missingIdCreator = CreatorDto(
+            id = null,
+            name = "Edgar"
+        ).toDomain()
+        val blankNameCreator = CreatorDto(
+            id = "u1",
+            name = "   "
+        ).toDomain()
+        val nullNameCreator = CreatorDto(
+            id = "u1",
+            name = null
+        ).toDomain()
+
+        assertNotNull(missingIdCreator)
+        assertEquals("", missingIdCreator?.id)
+        assertEquals("Edgar", missingIdCreator?.name)
+        assertNull(blankNameCreator)
+        assertNull(nullNameCreator)
+    }
 }

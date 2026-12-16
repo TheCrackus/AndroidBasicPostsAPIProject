@@ -3,6 +3,7 @@ package com.example.androidbasicpostsapiproject.ui.dashboard.state
 import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
 import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
+import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_UNAUTHORIZED
 import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
@@ -11,12 +12,17 @@ import com.example.androidbasicpostsapiproject.domain.model.Creator
 import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
+import com.example.androidbasicpostsapiproject.domain.model.UserSession
 import com.example.androidbasicpostsapiproject.domain.repository.PostRepository
+import com.example.androidbasicpostsapiproject.domain.repository.SessionRepository
 import com.example.androidbasicpostsapiproject.domain.usecase.DeletePostUseCase
 import com.example.androidbasicpostsapiproject.domain.usecase.GetPostsUseCase
+import com.example.androidbasicpostsapiproject.domain.usecase.ObserveSessionUseCase
 import com.example.androidbasicpostsapiproject.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -793,6 +799,50 @@ class PostsDashboardViewModelTest {
         assertEquals(2, state.totalItems)
     }
 
+    @Test
+    fun `currentUserId updates reactively when sessionFlow emits session and clears on logout`() =
+        runTest {
+            val sessionState = MutableStateFlow<UserSession?>(
+                value = UserSession(
+                    token = "jwt-1",
+                    userId = "user-abc",
+                    expiresAtMillis = 9_999_999L
+                )
+            )
+            val viewModel = buildViewModel(
+                repository = FakePostRepository(),
+                sessionRepository = FakeSessionRepository(sessionState = sessionState)
+            )
+
+            assertEquals("user-abc", viewModel.uiState.value.currentUserId)
+
+            sessionState.value = null
+            assertEquals("", viewModel.uiState.value.currentUserId)
+        }
+
+    @Test
+    fun `fetchPosts 401 unauthorized suppresses redundant error dialog`() = runTest {
+        val repository = FakePostRepository(
+            onGetPosts = {
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Error(
+                            code = HTTP_STATUS_UNAUTHORIZED,
+                            errorTitle = "$ERROR_HTTP_PREFIX $HTTP_STATUS_UNAUTHORIZED",
+                            errorBody = "Not authenticated."
+                        )
+                    )
+                }
+            }
+        )
+
+        val viewModel = buildViewModel(repository = repository)
+
+        assertFalse(viewModel.uiState.value.baseData.isLoading)
+        assertNull(viewModel.uiState.value.baseData.error)
+    }
+
     private fun sliceBackendPosts(
         allPosts: List<Post>,
         page: Int,
@@ -814,12 +864,30 @@ class PostsDashboardViewModelTest {
     }
 
     private fun buildViewModel(
-        repository: PostRepository
+        repository: PostRepository,
+        sessionRepository: SessionRepository = FakeSessionRepository()
     ): PostsDashboardViewModel {
         return PostsDashboardViewModel(
             getPostsUseCase = GetPostsUseCase(repository = repository),
-            deletePostUseCase = DeletePostUseCase(repository = repository)
+            deletePostUseCase = DeletePostUseCase(repository = repository),
+            observeSessionUseCase = ObserveSessionUseCase(sessionRepository = sessionRepository)
         )
+    }
+
+    private class FakeSessionRepository(
+        private val sessionState: MutableStateFlow<UserSession?> = MutableStateFlow(value = null)
+    ) : SessionRepository {
+        override val sessionFlow: Flow<UserSession?> = sessionState
+        override val sessionExpiredEvents: Flow<Unit> = MutableSharedFlow()
+        override suspend fun saveSession(session: UserSession) {
+            sessionState.value = session
+        }
+
+        override suspend fun clearSession() {
+            sessionState.value = null
+        }
+
+        override fun notifySessionExpired() = Unit
     }
 
     private class FakePostRepository(

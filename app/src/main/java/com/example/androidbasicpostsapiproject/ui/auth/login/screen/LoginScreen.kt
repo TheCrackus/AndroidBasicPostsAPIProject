@@ -28,9 +28,11 @@ import com.example.androidbasicpostsapiproject.core.constants.AUTH_TOP_SPACER_HE
 import com.example.androidbasicpostsapiproject.core.constants.SPACING_EXTRA_LARGE
 import com.example.androidbasicpostsapiproject.core.constants.SPACING_LARGE
 import com.example.androidbasicpostsapiproject.core.ui.screen.BaseScreenOverlay
+import com.example.androidbasicpostsapiproject.core.ui.screen.ObserveAsEvents
 import com.example.androidbasicpostsapiproject.ui.auth.components.AuthFormCard
 import com.example.androidbasicpostsapiproject.ui.auth.components.AuthInputField
 import com.example.androidbasicpostsapiproject.ui.auth.components.AuthSubmitButton
+import com.example.androidbasicpostsapiproject.ui.auth.login.state.LoginEffect
 import com.example.androidbasicpostsapiproject.ui.auth.login.state.LoginEvent
 import com.example.androidbasicpostsapiproject.ui.auth.login.state.LoginState
 import com.example.androidbasicpostsapiproject.ui.auth.login.state.LoginViewModel
@@ -41,15 +43,26 @@ import org.koin.androidx.compose.koinViewModel
  * Stateful entry point for the Login navigation destination.
  *
  * Obtains [LoginViewModel] via Koin, collects [LoginViewModel.uiState] with lifecycle awareness,
- * and delegates rendering to the stateless [LoginScreen].
+ * observes one-off [LoginEffect] navigation events through [ObserveAsEvents], and delegates
+ * rendering to the stateless [LoginScreen].
  *
- * @param viewModel Feature ViewModel managing Login screen state.
+ * @param viewModel Feature ViewModel managing Login screen state and submission.
+ * @param onLoginSuccess Callback invoked once authentication succeeds and the session is persisted.
  */
 @Composable
 fun LoginRoot(
-    viewModel: LoginViewModel = koinViewModel()
+    viewModel: LoginViewModel = koinViewModel(),
+    onLoginSuccess: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    ObserveAsEvents(
+        flow = viewModel.uiEffects
+    ) { effect ->
+        when (effect) {
+            LoginEffect.NavigateToFeed -> onLoginSuccess()
+        }
+    }
 
     LoginScreen(
         uiState = uiState,
@@ -60,9 +73,9 @@ fun LoginRoot(
 /**
  * Stateless presentation composable for the MessageNode Login screen.
  *
- * Renders a vertically scrollable centered card containing `YOUR E-MAIL`, masked `PASSWORD`, and
- * a left-aligned solid purple `LOGIN` button, wrapped in [BaseScreenOverlay] with IME inset
- * handling for compact screens.
+ * Renders a vertically scrollable centered card containing `YOUR E-MAIL`, masked `PASSWORD` (with
+ * per-field inline validation once interacted with), and a left-aligned solid purple `LOGIN`
+ * button, wrapped in [BaseScreenOverlay] with IME inset handling for compact screens.
  *
  * @param uiState Current immutable [LoginState] snapshot.
  * @param onAction Callback dispatching user [LoginEvent] actions to the ViewModel.
@@ -104,6 +117,8 @@ fun LoginScreen(
                         )
                     },
                     enabled = !uiState.baseData.isLoading,
+                    isError = uiState.showEmailError,
+                    errorMessage = stringResource(id = R.string.auth_error_invalid_email),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
@@ -119,6 +134,8 @@ fun LoginScreen(
                         )
                     },
                     enabled = !uiState.baseData.isLoading,
+                    isError = uiState.showPasswordError,
+                    errorMessage = stringResource(id = R.string.auth_error_empty_password),
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
@@ -136,7 +153,7 @@ fun LoginScreen(
                     onClick = {
                         onAction(LoginEvent.LoginClick)
                     },
-                    enabled = !uiState.baseData.isLoading
+                    enabled = uiState.isSubmitEnabled
                 )
             }
         }
@@ -170,8 +187,10 @@ private fun LoginScreenDarkPreview() {
     AndroidBasicPostsAPIProjectTheme(darkTheme = true) {
         LoginScreen(
             uiState = LoginState(
-                email = "test@test.com",
-                password = "secret"
+                email = "invalid-email",
+                password = "",
+                emailTouched = true,
+                passwordTouched = true
             ),
             onAction = {}
         )

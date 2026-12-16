@@ -1,19 +1,30 @@
 package com.example.androidbasicpostsapiproject.data.repository
 
+import com.example.androidbasicpostsapiproject.core.constants.EMPTY_RESPONSE_ERROR_TITLE
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
+import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_UNAUTHORIZED
 import com.example.androidbasicpostsapiproject.core.constants.NO_SERVER_CONNECTION_PREFIX
+import com.example.androidbasicpostsapiproject.core.constants.SESSION_DURATION_MILLIS
 import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvider
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.remote.datasource.AuthRemoteDataSource
+import com.example.androidbasicpostsapiproject.data.remote.model.LoginRequestDto
+import com.example.androidbasicpostsapiproject.data.remote.model.LoginResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupResponseDto
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UserSession
+import com.example.androidbasicpostsapiproject.domain.repository.SessionRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,21 +32,153 @@ import org.junit.Test
 class AuthRepositoryImplTest {
 
     @Test
+    fun `login emits loading then success, trims credentials, and persists 1h UserSession`() =
+        runTest {
+            val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+            val fixedNow = 1_700_000_000_000L
+            var capturedRequest: LoginRequestDto? = null
+            val sessionRepository = FakeSessionRepository()
+            val remoteDataSource = FakeAuthRemoteDataSource(
+                onLogin = { request ->
+                    capturedRequest = request
+                    NetworkResult.Success(
+                        data = LoginResponseDto(
+                            token = "  jwt-token-123  ",
+                            userId = "  user-42  "
+                        )
+                    )
+                }
+            )
+            val repository = AuthRepositoryImpl(
+                remoteDataSource = remoteDataSource,
+                sessionRepository = sessionRepository,
+                dispatchers = TestDispatcherProvider(dispatcher = testDispatcher),
+                timeProvider = { fixedNow }
+            )
+
+            val emissions = repository.login(
+                email = "  edgar@test.com  ",
+                password = "  secret123  "
+            ).toList()
+
+            val expectedSession = UserSession(
+                token = "jwt-token-123",
+                userId = "user-42",
+                expiresAtMillis = fixedNow + SESSION_DURATION_MILLIS
+            )
+
+            assertEquals(
+                LoginRequestDto(
+                    email = "edgar@test.com",
+                    password = "secret123"
+                ),
+                capturedRequest
+            )
+            assertEquals(2, emissions.size)
+            assertTrue(emissions[0] is NetworkResult.Loading)
+            assertEquals(NetworkResult.Success(data = expectedSession), emissions[1])
+            assertEquals(expectedSession, sessionRepository.savedSession)
+        }
+
+    @Test
+    fun `login propagates 401 credential error without persisting any session`() = runTest {
+        val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+        val expectedError = NetworkResult.Error(
+            code = HTTP_STATUS_UNAUTHORIZED,
+            errorTitle = "$ERROR_HTTP_PREFIX $HTTP_STATUS_UNAUTHORIZED",
+            errorBody = "Password does not match!"
+        )
+        val sessionRepository = FakeSessionRepository()
+        val repository = AuthRepositoryImpl(
+            remoteDataSource = FakeAuthRemoteDataSource(onLogin = { expectedError }),
+            sessionRepository = sessionRepository,
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+
+        val emissions = repository.login(
+            email = "edgar@test.com",
+            password = "wrong"
+        ).toList()
+
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        assertEquals(expectedError, emissions[1])
+        assertNull(sessionRepository.savedSession)
+    }
+
+    @Test
+    fun `login emits empty response error without saving when token or userId is missing or blank`() =
+        runTest {
+            val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+            val missingTokenSessionRepo = FakeSessionRepository()
+            val missingTokenRepo = AuthRepositoryImpl(
+                remoteDataSource = FakeAuthRemoteDataSource(
+                    onLogin = {
+                        NetworkResult.Success(
+                            data = LoginResponseDto(
+                                token = "   ",
+                                userId = "user-1"
+                            )
+                        )
+                    }
+                ),
+                sessionRepository = missingTokenSessionRepo,
+                dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+            )
+
+            val missingUserIdSessionRepo = FakeSessionRepository()
+            val missingUserIdRepo = AuthRepositoryImpl(
+                remoteDataSource = FakeAuthRemoteDataSource(
+                    onLogin = {
+                        NetworkResult.Success(
+                            data = LoginResponseDto(
+                                token = "jwt-123",
+                                userId = null
+                            )
+                        )
+                    }
+                ),
+                sessionRepository = missingUserIdSessionRepo,
+                dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+            )
+
+            val missingTokenEmissions = missingTokenRepo.login("a@b.com", "secret").toList()
+            val missingUserIdEmissions = missingUserIdRepo.login("a@b.com", "secret").toList()
+
+            assertTrue(missingTokenEmissions[0] is NetworkResult.Loading)
+            assertEquals(
+                NetworkResult.Error(errorTitle = EMPTY_RESPONSE_ERROR_TITLE),
+                missingTokenEmissions[1]
+            )
+            assertNull(missingTokenSessionRepo.savedSession)
+
+            assertTrue(missingUserIdEmissions[0] is NetworkResult.Loading)
+            assertEquals(
+                NetworkResult.Error(errorTitle = EMPTY_RESPONSE_ERROR_TITLE),
+                missingUserIdEmissions[1]
+            )
+            assertNull(missingUserIdSessionRepo.savedSession)
+        }
+
+    @Test
     fun `signup emits loading then success with mapped SignupResult and trimmed request DTO`() =
         runTest {
             val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
             var capturedRequest: SignupRequestDto? = null
-            val remoteDataSource = FakeAuthRemoteDataSource { request ->
-                capturedRequest = request
-                NetworkResult.Success(
-                    data = SignupResponseDto(
-                        message = "  User was created!  ",
-                        userId = "  675c1234abcd  "
+            val remoteDataSource = FakeAuthRemoteDataSource(
+                onSignup = { request ->
+                    capturedRequest = request
+                    NetworkResult.Success(
+                        data = SignupResponseDto(
+                            message = "  User was created!  ",
+                            userId = "  675c1234abcd  "
+                        )
                     )
-                )
-            }
+                }
+            )
             val repository = AuthRepositoryImpl(
                 remoteDataSource = remoteDataSource,
+                sessionRepository = FakeSessionRepository(),
                 dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
             )
 
@@ -69,16 +212,19 @@ class AuthRepositoryImplTest {
     @Test
     fun `signup normalizes missing response fields to empty strings`() = runTest {
         val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
-        val remoteDataSource = FakeAuthRemoteDataSource {
-            NetworkResult.Success(
-                data = SignupResponseDto(
-                    message = null,
-                    userId = null
+        val remoteDataSource = FakeAuthRemoteDataSource(
+            onSignup = {
+                NetworkResult.Success(
+                    data = SignupResponseDto(
+                        message = null,
+                        userId = null
+                    )
                 )
-            )
-        }
+            }
+        )
         val repository = AuthRepositoryImpl(
             remoteDataSource = remoteDataSource,
+            sessionRepository = FakeSessionRepository(),
             dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
         )
 
@@ -107,9 +253,10 @@ class AuthRepositoryImplTest {
             errorTitle = "$ERROR_HTTP_PREFIX 422",
             errorBody = "Validation failed!\n• Email address already exists!"
         )
-        val remoteDataSource = FakeAuthRemoteDataSource { expectedError }
+        val remoteDataSource = FakeAuthRemoteDataSource(onSignup = { expectedError })
         val repository = AuthRepositoryImpl(
             remoteDataSource = remoteDataSource,
+            sessionRepository = FakeSessionRepository(),
             dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
         )
 
@@ -139,11 +286,13 @@ class AuthRepositoryImplTest {
         )
 
         val serverRepo = AuthRepositoryImpl(
-            remoteDataSource = FakeAuthRemoteDataSource { serverError },
+            remoteDataSource = FakeAuthRemoteDataSource(onSignup = { serverError }),
+            sessionRepository = FakeSessionRepository(),
             dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
         )
         val networkRepo = AuthRepositoryImpl(
-            remoteDataSource = FakeAuthRemoteDataSource { networkError },
+            remoteDataSource = FakeAuthRemoteDataSource(onSignup = { networkError }),
+            sessionRepository = FakeSessionRepository(),
             dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
         )
 
@@ -157,11 +306,36 @@ class AuthRepositoryImplTest {
     }
 
     private class FakeAuthRemoteDataSource(
-        private val onSignup: suspend (SignupRequestDto) -> NetworkResult<SignupResponseDto>
+        private val onLogin: suspend (LoginRequestDto) -> NetworkResult<LoginResponseDto> = {
+            NetworkResult.Success(data = LoginResponseDto())
+        },
+        private val onSignup: suspend (SignupRequestDto) -> NetworkResult<SignupResponseDto> = {
+            NetworkResult.Success(data = SignupResponseDto())
+        }
     ) : AuthRemoteDataSource {
+        override suspend fun login(request: LoginRequestDto): NetworkResult<LoginResponseDto> {
+            return onLogin(request)
+        }
+
         override suspend fun signup(request: SignupRequestDto): NetworkResult<SignupResponseDto> {
             return onSignup(request)
         }
+    }
+
+    private class FakeSessionRepository : SessionRepository {
+        var savedSession: UserSession? = null
+        override val sessionFlow: Flow<UserSession?> = MutableStateFlow(value = null)
+        override val sessionExpiredEvents: Flow<Unit> = MutableSharedFlow()
+
+        override suspend fun saveSession(session: UserSession) {
+            savedSession = session
+        }
+
+        override suspend fun clearSession() {
+            savedSession = null
+        }
+
+        override fun notifySessionExpired() = Unit
     }
 
     private class TestDispatcherProvider(

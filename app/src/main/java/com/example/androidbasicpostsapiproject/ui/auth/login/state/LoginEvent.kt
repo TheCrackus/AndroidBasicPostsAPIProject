@@ -22,9 +22,8 @@ sealed interface LoginEvent : BaseEvent {
     data class OnPasswordChange(val password: String) : LoginEvent
 
     /**
-     * Dispatched when the user taps the `LOGIN` button or confirms via keyboard IME.
-     *
-     * Currently a no-op placeholder until `POST /auth/login` JWT integration is implemented.
+     * Dispatched when the user taps the `LOGIN` button or confirms via keyboard IME to submit
+     * credentials to `POST /auth/login`.
      */
     data object LoginClick : LoginEvent
 

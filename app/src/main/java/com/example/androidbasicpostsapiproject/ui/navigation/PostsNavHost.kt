@@ -45,11 +45,26 @@ data class PostDetail(
 )
 
 /**
+ * Navigates to [Login] while clearing the entire navigation back stack so pressing Back exits the
+ * application instead of returning to authenticated destinations.
+ *
+ * @param navHostController Active [NavHostController] managing the root navigation graph.
+ */
+fun navigateToLoginClearingBackStack(navHostController: NavHostController) {
+    navHostController.navigate(route = Login) {
+        popUpTo(id = navHostController.graph.id) {
+            inclusive = true
+        }
+        launchSingleTop = true
+    }
+}
+
+/**
  * Root Navigation Compose graph defining the app's type-safe destinations.
  *
- * Starts at [Login] while preserving the Posts feature graph ([PostsDashboard], [PostDetail], and
- * [CreatePost]) intact for JWT login integration. Owns all [NavHostController] interactions while
- * hoisting navigation callbacks out of individual `*Root` screens to keep feature screens
+ * Starts at [startDestination] resolved from persisted session state ([PostsDashboard] when an
+ * active non-expired session exists, otherwise [Login]). Owns all [NavHostController] interactions
+ * while hoisting navigation callbacks out of individual `*Root` screens to keep feature screens
  * decoupled from the navigation controller and keeping this graph free of `ViewModel` instances.
  * Cross-destination results (such as refreshing the feed after creating a post) are passed through
  * `SavedStateHandle` on the back stack entry, observing results at [Lifecycle.State.RESUMED] per
@@ -57,19 +72,30 @@ data class PostDetail(
  *
  * @param navHostController Controller managing the back stack and navigation transitions.
  * @param modifier [Modifier] applied to the underlying [NavHost].
+ * @param startDestination Initial type-safe destination resolved from startup session hydration.
  */
 @Composable
 fun PostsNavHost(
     navHostController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    startDestination: Any = Login
 ) {
     NavHost(
         navController = navHostController,
-        startDestination = Login,
+        startDestination = startDestination,
         modifier = modifier
     ) {
         composable<Login> {
-            LoginRoot()
+            LoginRoot(
+                onLoginSuccess = {
+                    navHostController.navigate(route = PostsDashboard) {
+                        popUpTo<Login> {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                    }
+                }
+            )
         }
 
         composable<Signup> {

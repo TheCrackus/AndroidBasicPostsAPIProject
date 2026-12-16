@@ -3,6 +3,7 @@ package com.example.androidbasicpostsapiproject.domain.usecase
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UserSession
 import com.example.androidbasicpostsapiproject.domain.repository.AuthRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -78,6 +79,11 @@ class SignupUseCaseTest {
     private class FakeAuthRepository(
         private val onSignup: (String, String, String) -> Flow<NetworkResult<SignupResult>>
     ) : AuthRepository {
+        override fun login(
+            email: String,
+            password: String
+        ): Flow<NetworkResult<UserSession>> = flow { emit(value = NetworkResult.Loading) }
+
         override fun signup(
             email: String,
             password: String,

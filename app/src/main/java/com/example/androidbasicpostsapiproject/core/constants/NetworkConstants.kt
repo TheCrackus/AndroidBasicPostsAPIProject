@@ -4,7 +4,17 @@ const val EMPTY_RESPONSE_ERROR_TITLE = "Empty response"
 
 const val ERROR_HTTP_PREFIX = "Error HTTP"
 
+const val HTTP_STATUS_UNAUTHORIZED = 401
+
+const val HTTP_STATUS_FORBIDDEN = 403
+
 const val HTTP_STATUS_NOT_FOUND = 404
+
+const val AUTH_LOGIN_API_ENDPOINT = "auth/login"
+
+const val AUTHORIZATION_HEADER = "Authorization"
+
+const val BEARER_TOKEN_PREFIX = "Bearer "
 
 const val TIME_ERROR_MESSAGE = "Tiempo de espera agotado al conectar con el servidor Node.js."
 

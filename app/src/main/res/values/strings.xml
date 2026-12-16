@@ -77,7 +77,10 @@
     <string name="auth_btn_signup">SIGNUP</string>
     <string name="auth_error_invalid_email">Please, enter a valid email!</string>
     <string name="auth_error_empty_name">Please, enter your name.</string>
+    <string name="auth_error_empty_password">Please, enter your password.</string>
     <string name="auth_error_short_password">Password must be at least 5 characters.</string>
     <string name="auth_signup_success_title">Account Created</string>
     <string name="auth_signup_success_message">User was created! You can now log in.</string>
+    <string name="session_expired_title">Sesión expirada</string>
+    <string name="session_expired_message">Tu token de sesión ha expirado. Por favor, inicia sesión nuevamente.</string>
 </resources>

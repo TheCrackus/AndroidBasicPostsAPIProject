@@ -3,6 +3,7 @@ package com.example.androidbasicpostsapiproject.ui.dashboard.state
 import androidx.lifecycle.viewModelScope
 import com.example.androidbasicpostsapiproject.R
 import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_NOT_FOUND
+import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_UNAUTHORIZED
 import com.example.androidbasicpostsapiproject.core.constants.INITIAL_POSTS_PAGE
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseData
@@ -13,6 +14,7 @@ import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.core.ui.state.toBaseError
 import com.example.androidbasicpostsapiproject.domain.usecase.DeletePostUseCase
 import com.example.androidbasicpostsapiproject.domain.usecase.GetPostsUseCase
+import com.example.androidbasicpostsapiproject.domain.usecase.ObserveSessionUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -29,10 +31,13 @@ import kotlinx.coroutines.launch
  *
  * @param getPostsUseCase Domain use case used to stream paginated posts from the repository.
  * @param deletePostUseCase Domain use case used to delete a confirmed post.
+ * @param observeSessionUseCase Domain use case observing the authenticated user session to keep
+ * [PostsDashboardState.currentUserId] synchronized for ownership visibility checks.
  */
 class PostsDashboardViewModel(
     private val getPostsUseCase: GetPostsUseCase,
-    private val deletePostUseCase: DeletePostUseCase
+    private val deletePostUseCase: DeletePostUseCase,
+    private val observeSessionUseCase: ObserveSessionUseCase
 ) : BaseViewModel<PostsDashboardState, PostsDashboardEvent, PostsDashboardEffect>(
     initialState = PostsDashboardState()
 ) {
@@ -41,9 +46,20 @@ class PostsDashboardViewModel(
     private var pendingResyncAfterError: Boolean = false
 
     init {
+        observeCurrentSession()
         onAction(
             event = PostsDashboardEvent.LoadPosts
         )
+    }
+
+    private fun observeCurrentSession() {
+        viewModelScope.launch {
+            observeSessionUseCase().collect { session ->
+                updateState {
+                    copy(currentUserId = session?.userId.orEmpty())
+                }
+            }
+        }
     }
 
     override fun onAction(event: PostsDashboardEvent) {
@@ -150,9 +166,15 @@ class PostsDashboardViewModel(
                 when (result) {
                     is NetworkResult.Error ->
                         updateState {
+                            val resolvedError = if (result.code == HTTP_STATUS_UNAUTHORIZED) {
+                                null
+                            } else {
+                                result.toBaseError()
+                            }
+
                             copy(
                                 baseData = BaseData(
-                                    error = result.toBaseError()
+                                    error = resolvedError
                                 ),
                                 pendingDeletePostId = null
                             )
@@ -286,6 +308,13 @@ class PostsDashboardViewModel(
                     }
 
                     is NetworkResult.Error -> {
+                        if (result.code == HTTP_STATUS_UNAUTHORIZED) {
+                            updateState {
+                                copy(baseData = BaseData())
+                            }
+                            return@collect
+                        }
+
                         val isNotFound = result.code == HTTP_STATUS_NOT_FOUND
 
                         if (isNotFound) {
