@@ -9,8 +9,11 @@ import com.example.androidbasicpostsapiproject.data.mapper.toDomainOrNull
 import com.example.androidbasicpostsapiproject.data.remote.datasource.AuthRemoteDataSource
 import com.example.androidbasicpostsapiproject.data.remote.model.LoginRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupRequestDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdateUserStatusRequestDto
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UpdateUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.UserSession
+import com.example.androidbasicpostsapiproject.domain.model.GetUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.repository.AuthRepository
 import com.example.androidbasicpostsapiproject.domain.repository.SessionRepository
 import kotlinx.coroutines.flow.Flow
@@ -103,6 +106,53 @@ class AuthRepositoryImpl(
             )
 
             is NetworkResult.Loading -> Unit
+        }
+    }.flowOn(context = dispatchers.io)
+
+    override fun getUserStatus(): Flow<NetworkResult<GetUserStatusResult>> =
+        flow {
+            emit(value = NetworkResult.Loading)
+
+            when (val result = remoteDataSource.getUserStatus()) {
+                is NetworkResult.Success -> emit(
+                    value = NetworkResult.Success(
+                        data = result.data.toDomain()
+                    )
+                )
+
+                is NetworkResult.Error -> emit(
+                    value = result
+                )
+
+                NetworkResult.Loading -> Unit
+            }
+        }.flowOn(context = dispatchers.io)
+
+    override fun updateUserStatus(
+        status: String
+    ): Flow<NetworkResult<UpdateUserStatusResult>> = flow {
+        emit(value = NetworkResult.Loading)
+
+        val request = UpdateUserStatusRequestDto(
+            status = status.trim()
+        )
+
+        when (
+            val result = remoteDataSource.updateUserStatus(
+                request = request
+            )
+        ) {
+            is NetworkResult.Success -> emit(
+                value = NetworkResult.Success(
+                    data = result.data.toDomain()
+                )
+            )
+
+            is NetworkResult.Error -> emit(
+                value = result
+            )
+
+            NetworkResult.Loading -> Unit
         }
     }.flowOn(context = dispatchers.io)
 }

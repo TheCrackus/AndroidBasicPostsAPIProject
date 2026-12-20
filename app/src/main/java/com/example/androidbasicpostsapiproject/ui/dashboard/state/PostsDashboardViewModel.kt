@@ -14,17 +14,21 @@ import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.core.ui.state.toBaseError
 import com.example.androidbasicpostsapiproject.domain.usecase.DeletePostUseCase
 import com.example.androidbasicpostsapiproject.domain.usecase.GetPostsUseCase
+import com.example.androidbasicpostsapiproject.domain.usecase.GetUserStatusUseCase
 import com.example.androidbasicpostsapiproject.domain.usecase.ObserveSessionUseCase
+import com.example.androidbasicpostsapiproject.domain.usecase.UpdateUserStatusUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
  * ViewModel for the posts dashboard screen following the [BaseViewModel] UDF/MVI contract.
  *
- * Automatically triggers [PostsDashboardEvent.LoadPosts] on initialization, manages paginated feed
- * navigation (`currentPage` / `totalItems`) with *last-one-wins* concurrency via [fetchPostsJob]
- * (preserving the active page on errors and clamping out-of-range pages automatically), coordinates
- * two-step post deletion with a destructive [BaseDialog] confirmation guarded by *drop-while-active*
+ * Automatically triggers [PostsDashboardEvent.LoadPosts] and [PostsDashboardEvent.LoadUserStatus]
+ * on initialization, manages paginated feed navigation (`currentPage` / `totalItems`) with
+ * *last-one-wins* concurrency via [fetchPostsJob] (preserving the active page on errors and
+ * clamping out-of-range pages automatically), manages user status retrieval and updates with
+ * independent concurrency via [loadUserStatusJob] and [updateUserStatusJob], coordinates two-step
+ * post deletion with a destructive [BaseDialog] confirmation guarded by *drop-while-active*
  * concurrency via [deletePostJob], resynchronizes server offsets after `200 OK` deletions (stepping
  * back when the last item of a page `> 1` is removed) or upon [PostsDashboardEvent.DismissError]
  * following a `404 Not Found` deletion, and maps network failures via [toBaseError].
@@ -33,22 +37,33 @@ import kotlinx.coroutines.launch
  * @param deletePostUseCase Domain use case used to delete a confirmed post.
  * @param observeSessionUseCase Domain use case observing the authenticated user session to keep
  * [PostsDashboardState.currentUserId] synchronized for ownership visibility checks.
+ * @param getUserStatusUseCase Domain use case used to load the authenticated user's status.
+ * @param updateUserStatusUseCase Domain use case used to update the authenticated user's status.
  */
 class PostsDashboardViewModel(
     private val getPostsUseCase: GetPostsUseCase,
     private val deletePostUseCase: DeletePostUseCase,
-    private val observeSessionUseCase: ObserveSessionUseCase
+    private val observeSessionUseCase: ObserveSessionUseCase,
+    private val getUserStatusUseCase: GetUserStatusUseCase,
+    private val updateUserStatusUseCase: UpdateUserStatusUseCase
 ) : BaseViewModel<PostsDashboardState, PostsDashboardEvent, PostsDashboardEffect>(
     initialState = PostsDashboardState()
 ) {
     private var fetchPostsJob: Job? = null
     private var deletePostJob: Job? = null
+    private var loadUserStatusJob: Job? = null
+    private var updateUserStatusJob: Job? = null
     private var pendingResyncAfterError: Boolean = false
 
     init {
         observeCurrentSession()
+
         onAction(
             event = PostsDashboardEvent.LoadPosts
+        )
+
+        onAction(
+            event = PostsDashboardEvent.LoadUserStatus
         )
     }
 
@@ -117,9 +132,8 @@ class PostsDashboardViewModel(
                     )
                 }
 
-            PostsDashboardEvent.UpdateStatusClick -> {
-                // TODO: Hook for status update API in future phases
-            }
+            PostsDashboardEvent.UpdateStatusClick ->
+                updateUserStatus()
 
             PostsDashboardEvent.NewPostClick ->
                 sendEffect(
@@ -139,7 +153,7 @@ class PostsDashboardViewModel(
             is PostsDashboardEvent.DeletePostClick ->
                 requestDeleteConfirmation(postId = event.postId)
 
-            PostsDashboardEvent.DismissDeleteDialog ->
+            PostsDashboardEvent.DismissDialog ->
                 updateState {
                     copy(
                         baseData = baseData.copy(
@@ -149,8 +163,22 @@ class PostsDashboardViewModel(
                     )
                 }
 
-            PostsDashboardEvent.ConfirmDeletePost ->
-                confirmDeletePost()
+            PostsDashboardEvent.ConfirmDialog -> {
+                if (uiState.value.pendingDeletePostId != null) {
+                    confirmDeletePost()
+                } else {
+                    updateState {
+                        copy(
+                            baseData = baseData.copy(
+                                dialog = null
+                            )
+                        )
+                    }
+                }
+            }
+
+            PostsDashboardEvent.LoadUserStatus ->
+                loadUserStatus()
         }
     }
 
@@ -200,8 +228,9 @@ class PostsDashboardViewModel(
                         ) {
                             val perPage = uiState.value.perPage
 
-                            val lastValidPage = ((paginatedPosts.totalItems + perPage - 1) / perPage)
-                                .coerceAtLeast(minimumValue = INITIAL_POSTS_PAGE)
+                            val lastValidPage =
+                                ((paginatedPosts.totalItems + perPage - 1) / perPage)
+                                    .coerceAtLeast(minimumValue = INITIAL_POSTS_PAGE)
 
                             if (lastValidPage < normalizedPage) {
                                 fetchPosts(page = lastValidPage)
@@ -345,6 +374,120 @@ class PostsDashboardViewModel(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private fun loadUserStatus() {
+        if (updateUserStatusJob?.isActive == true) {
+            return
+        }
+
+        loadUserStatusJob?.cancel()
+
+        loadUserStatusJob = viewModelScope.launch {
+            getUserStatusUseCase().collect { result ->
+                when (result) {
+                    NetworkResult.Loading ->
+                        updateState {
+                            copy(
+                                isStatusLoading = true
+                            )
+                        }
+
+                    is NetworkResult.Success ->
+                        updateState {
+                            copy(
+                                statusText = result.data.status,
+                                isStatusLoading = false
+                            )
+                        }
+
+                    is NetworkResult.Error ->
+                        updateState {
+                            val resolvedError = if (result.code == HTTP_STATUS_UNAUTHORIZED) {
+                                null
+                            } else {
+                                result.toBaseError()
+                            }
+
+                            copy(
+                                baseData = if (resolvedError != null) {
+                                    baseData.copy(
+                                        error = resolvedError
+                                    )
+                                } else {
+                                    baseData
+                                },
+                                isStatusLoading = false
+                            )
+                        }
+                }
+            }
+        }
+    }
+
+    private fun updateUserStatus() {
+        if (updateUserStatusJob?.isActive == true || uiState.value.baseData.isLoading) {
+            return
+        }
+
+        val trimmedStatus = uiState.value.statusText.trim()
+
+        if (trimmedStatus.isBlank()) {
+            return
+        }
+
+        loadUserStatusJob?.cancel()
+
+        updateUserStatusJob = viewModelScope.launch {
+            updateUserStatusUseCase(status = trimmedStatus).collect { result ->
+                when (result) {
+                    NetworkResult.Loading ->
+                        updateState {
+                            copy(
+                                baseData = BaseData(
+                                    isLoading = true
+                                ),
+                                isStatusLoading = true
+                            )
+                        }
+
+                    is NetworkResult.Success -> {
+                        val updatedStatus = result.data.status.ifBlank { trimmedStatus }
+
+                        updateState {
+                            copy(
+                                baseData = BaseData(
+                                    dialog = BaseDialog(
+                                        title = UiText.StringResource(resId = R.string.update_user_status_success_title),
+                                        message = UiText.StringResource(resId = R.string.update_user_status_success_message),
+                                        confirmButtonText = UiText.StringResource(resId = R.string.btn_accept),
+                                        type = BaseDialogType.SUCCESS
+                                    )
+                                ),
+                                statusText = updatedStatus,
+                                isStatusLoading = false
+                            )
+                        }
+                    }
+
+                    is NetworkResult.Error ->
+                        updateState {
+                            val resolvedError = if (result.code == HTTP_STATUS_UNAUTHORIZED) {
+                                null
+                            } else {
+                                result.toBaseError()
+                            }
+
+                            copy(
+                                baseData = BaseData(
+                                    error = resolvedError
+                                ),
+                                isStatusLoading = false
+                            )
+                        }
                 }
             }
         }

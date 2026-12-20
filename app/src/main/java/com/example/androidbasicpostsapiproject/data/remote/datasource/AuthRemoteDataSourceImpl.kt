@@ -4,10 +4,13 @@ import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvide
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.network.safeApiCall
 import com.example.androidbasicpostsapiproject.data.remote.api.AuthApiService
+import com.example.androidbasicpostsapiproject.data.remote.model.GetUserStatusResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.LoginRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.LoginResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdateUserStatusRequestDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdateUserStatusResponseDto
 import kotlinx.serialization.json.Json
 
 /**
@@ -39,6 +42,28 @@ class AuthRemoteDataSourceImpl(
             json = json
         ) {
             apiService.signup(request = request)
+        }
+    }
+
+    override suspend fun getUserStatus(): NetworkResult<GetUserStatusResponseDto> {
+        return safeApiCall(
+            dispatcher = dispatchers.io,
+            json = json
+        ) {
+            apiService.getUserStatus()
+        }
+    }
+
+    override suspend fun updateUserStatus(
+        request: UpdateUserStatusRequestDto
+    ): NetworkResult<UpdateUserStatusResponseDto> {
+        return safeApiCall(
+            dispatcher = dispatchers.io,
+            json = json
+        ) {
+            apiService.updateUserStatus(
+                request = request
+            )
         }
     }
 }

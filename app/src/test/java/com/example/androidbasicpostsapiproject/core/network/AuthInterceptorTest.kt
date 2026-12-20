@@ -139,6 +139,43 @@ class AuthInterceptorTest {
         assertNull(chain.proceededRequest?.header(name = AUTHORIZATION_HEADER))
     }
 
+    @Test
+    fun `intercept attaches Bearer header and invokes onSessionExpired on 401 for auth status endpoint`() {
+        var expiredCount = 0
+        val interceptor = AuthInterceptor(
+            tokenProvider = { "active-jwt" },
+            onSessionExpired = { expiredCount++ }
+        )
+
+        val getStatusChain = FakeInterceptorChain(
+            initialRequest = Request.Builder()
+                .url(url = "http://10.0.2.2:8080/auth/status")
+                .build(),
+            responseCode = 200
+        )
+        val patchStatusChain = FakeInterceptorChain(
+            initialRequest = Request.Builder()
+                .url(url = "http://10.0.2.2:8080/auth/status")
+                .build(),
+            responseCode = HTTP_STATUS_UNAUTHORIZED
+        )
+
+        val getResponse = interceptor.intercept(chain = getStatusChain)
+        val patchResponse = interceptor.intercept(chain = patchStatusChain)
+
+        assertEquals(200, getResponse.code)
+        assertEquals(
+            "${BEARER_TOKEN_PREFIX}active-jwt",
+            getStatusChain.proceededRequest?.header(name = AUTHORIZATION_HEADER)
+        )
+        assertEquals(HTTP_STATUS_UNAUTHORIZED, patchResponse.code)
+        assertEquals(
+            "${BEARER_TOKEN_PREFIX}active-jwt",
+            patchStatusChain.proceededRequest?.header(name = AUTHORIZATION_HEADER)
+        )
+        assertEquals(1, expiredCount)
+    }
+
     private class FakeInterceptorChain(
         private val initialRequest: Request,
         private val responseCode: Int

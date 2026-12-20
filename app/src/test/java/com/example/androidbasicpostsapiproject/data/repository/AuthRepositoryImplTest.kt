@@ -8,11 +8,16 @@ import com.example.androidbasicpostsapiproject.core.constants.SESSION_DURATION_M
 import com.example.androidbasicpostsapiproject.core.coroutines.DispatcherProvider
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.data.remote.datasource.AuthRemoteDataSource
+import com.example.androidbasicpostsapiproject.data.remote.model.GetUserStatusResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.LoginRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.LoginResponseDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupRequestDto
 import com.example.androidbasicpostsapiproject.data.remote.model.SignupResponseDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdateUserStatusRequestDto
+import com.example.androidbasicpostsapiproject.data.remote.model.UpdateUserStatusResponseDto
+import com.example.androidbasicpostsapiproject.domain.model.GetUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UpdateUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.UserSession
 import com.example.androidbasicpostsapiproject.domain.repository.SessionRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -305,12 +310,215 @@ class AuthRepositoryImplTest {
         assertEquals(networkError, networkEmissions[1])
     }
 
+    @Test
+    fun `getUserStatus emits loading then success with trimmed GetUserStatusResult`() = runTest {
+        val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+        val remoteDataSource = FakeAuthRemoteDataSource(
+            onGetUserStatus = {
+                NetworkResult.Success(
+                    data = GetUserStatusResponseDto(
+                        status = "  I am new!  "
+                    )
+                )
+            }
+        )
+        val repository = AuthRepositoryImpl(
+            remoteDataSource = remoteDataSource,
+            sessionRepository = FakeSessionRepository(),
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+
+        val emissions = repository.getUserStatus().toList()
+
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        assertEquals(
+            NetworkResult.Success(
+                data = GetUserStatusResult(status = "I am new!")
+            ),
+            emissions[1]
+        )
+    }
+
+    @Test
+    fun `getUserStatus normalizes null response status to empty string`() = runTest {
+        val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+        val repository = AuthRepositoryImpl(
+            remoteDataSource = FakeAuthRemoteDataSource(
+                onGetUserStatus = {
+                    NetworkResult.Success(
+                        data = GetUserStatusResponseDto(status = null)
+                    )
+                }
+            ),
+            sessionRepository = FakeSessionRepository(),
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+
+        val emissions = repository.getUserStatus().toList()
+
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        assertEquals(
+            NetworkResult.Success(data = GetUserStatusResult(status = "")),
+            emissions[1]
+        )
+    }
+
+    @Test
+    fun `getUserStatus transparently propagates HTTP and network errors`() = runTest {
+        val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+        val unauthorizedError = NetworkResult.Error(
+            code = HTTP_STATUS_UNAUTHORIZED,
+            errorTitle = "$ERROR_HTTP_PREFIX $HTTP_STATUS_UNAUTHORIZED",
+            errorBody = "Not authenticated."
+        )
+        val networkError = NetworkResult.Error(
+            code = null,
+            errorTitle = "$NO_SERVER_CONNECTION_PREFIX Failed to connect",
+            errorBody = null
+        )
+
+        val unauthorizedRepo = AuthRepositoryImpl(
+            remoteDataSource = FakeAuthRemoteDataSource(onGetUserStatus = { unauthorizedError }),
+            sessionRepository = FakeSessionRepository(),
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+        val networkRepo = AuthRepositoryImpl(
+            remoteDataSource = FakeAuthRemoteDataSource(onGetUserStatus = { networkError }),
+            sessionRepository = FakeSessionRepository(),
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+
+        val unauthorizedEmissions = unauthorizedRepo.getUserStatus().toList()
+        val networkEmissions = networkRepo.getUserStatus().toList()
+
+        assertTrue(unauthorizedEmissions[0] is NetworkResult.Loading)
+        assertEquals(unauthorizedError, unauthorizedEmissions[1])
+        assertTrue(networkEmissions[0] is NetworkResult.Loading)
+        assertEquals(networkError, networkEmissions[1])
+    }
+
+    @Test
+    fun `updateUserStatus emits loading then success with trimmed request DTO and mapped result`() =
+        runTest {
+            val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+            var capturedRequest: UpdateUserStatusRequestDto? = null
+            val remoteDataSource = FakeAuthRemoteDataSource(
+                onUpdateUserStatus = { request ->
+                    capturedRequest = request
+                    NetworkResult.Success(
+                        data = UpdateUserStatusResponseDto(
+                            message = "  User updated.  ",
+                            status = "  Busy coding  "
+                        )
+                    )
+                }
+            )
+            val repository = AuthRepositoryImpl(
+                remoteDataSource = remoteDataSource,
+                sessionRepository = FakeSessionRepository(),
+                dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+            )
+
+            val emissions = repository.updateUserStatus(status = "  Busy coding  ").toList()
+
+            assertEquals(
+                UpdateUserStatusRequestDto(status = "Busy coding"),
+                capturedRequest
+            )
+            assertEquals(2, emissions.size)
+            assertTrue(emissions[0] is NetworkResult.Loading)
+            assertEquals(
+                NetworkResult.Success(
+                    data = UpdateUserStatusResult(
+                        message = "User updated.",
+                        status = "Busy coding"
+                    )
+                ),
+                emissions[1]
+            )
+        }
+
+    @Test
+    fun `updateUserStatus normalizes missing response fields to empty strings`() = runTest {
+        val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+        val repository = AuthRepositoryImpl(
+            remoteDataSource = FakeAuthRemoteDataSource(
+                onUpdateUserStatus = {
+                    NetworkResult.Success(
+                        data = UpdateUserStatusResponseDto(
+                            message = null,
+                            status = null
+                        )
+                    )
+                }
+            ),
+            sessionRepository = FakeSessionRepository(),
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+
+        val emissions = repository.updateUserStatus(status = "Updated").toList()
+
+        assertEquals(2, emissions.size)
+        assertTrue(emissions[0] is NetworkResult.Loading)
+        assertEquals(
+            NetworkResult.Success(
+                data = UpdateUserStatusResult(
+                    message = "",
+                    status = ""
+                )
+            ),
+            emissions[1]
+        )
+    }
+
+    @Test
+    fun `updateUserStatus transparently propagates 422 validation and network errors`() = runTest {
+        val testDispatcher = UnconfinedTestDispatcher(scheduler = testScheduler)
+        val validationError = NetworkResult.Error(
+            code = 422,
+            errorTitle = "$ERROR_HTTP_PREFIX 422",
+            errorBody = "Validation failed!"
+        )
+        val networkError = NetworkResult.Error(
+            code = null,
+            errorTitle = "$NO_SERVER_CONNECTION_PREFIX Failed to connect",
+            errorBody = null
+        )
+
+        val validationRepo = AuthRepositoryImpl(
+            remoteDataSource = FakeAuthRemoteDataSource(onUpdateUserStatus = { validationError }),
+            sessionRepository = FakeSessionRepository(),
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+        val networkRepo = AuthRepositoryImpl(
+            remoteDataSource = FakeAuthRemoteDataSource(onUpdateUserStatus = { networkError }),
+            sessionRepository = FakeSessionRepository(),
+            dispatchers = TestDispatcherProvider(dispatcher = testDispatcher)
+        )
+
+        val validationEmissions = validationRepo.updateUserStatus(status = "").toList()
+        val networkEmissions = networkRepo.updateUserStatus(status = "Active").toList()
+
+        assertTrue(validationEmissions[0] is NetworkResult.Loading)
+        assertEquals(validationError, validationEmissions[1])
+        assertTrue(networkEmissions[0] is NetworkResult.Loading)
+        assertEquals(networkError, networkEmissions[1])
+    }
+
     private class FakeAuthRemoteDataSource(
         private val onLogin: suspend (LoginRequestDto) -> NetworkResult<LoginResponseDto> = {
             NetworkResult.Success(data = LoginResponseDto())
         },
         private val onSignup: suspend (SignupRequestDto) -> NetworkResult<SignupResponseDto> = {
             NetworkResult.Success(data = SignupResponseDto())
+        },
+        private val onGetUserStatus: suspend () -> NetworkResult<GetUserStatusResponseDto> = {
+            NetworkResult.Success(data = GetUserStatusResponseDto())
+        },
+        private val onUpdateUserStatus: suspend (UpdateUserStatusRequestDto) -> NetworkResult<UpdateUserStatusResponseDto> = {
+            NetworkResult.Success(data = UpdateUserStatusResponseDto())
         }
     ) : AuthRemoteDataSource {
         override suspend fun login(request: LoginRequestDto): NetworkResult<LoginResponseDto> {
@@ -319,6 +527,16 @@ class AuthRepositoryImplTest {
 
         override suspend fun signup(request: SignupRequestDto): NetworkResult<SignupResponseDto> {
             return onSignup(request)
+        }
+
+        override suspend fun getUserStatus(): NetworkResult<GetUserStatusResponseDto> {
+            return onGetUserStatus()
+        }
+
+        override suspend fun updateUserStatus(
+            request: UpdateUserStatusRequestDto
+        ): NetworkResult<UpdateUserStatusResponseDto> {
+            return onUpdateUserStatus(request)
         }
     }
 

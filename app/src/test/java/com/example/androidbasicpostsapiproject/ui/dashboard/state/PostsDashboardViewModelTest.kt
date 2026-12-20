@@ -9,15 +9,21 @@ import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.BaseDialogType
 import com.example.androidbasicpostsapiproject.core.ui.state.UiText
 import com.example.androidbasicpostsapiproject.domain.model.Creator
+import com.example.androidbasicpostsapiproject.domain.model.GetUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.PaginatedPosts
 import com.example.androidbasicpostsapiproject.domain.model.Post
 import com.example.androidbasicpostsapiproject.domain.model.PostImageUpload
+import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UpdateUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.UserSession
+import com.example.androidbasicpostsapiproject.domain.repository.AuthRepository
 import com.example.androidbasicpostsapiproject.domain.repository.PostRepository
 import com.example.androidbasicpostsapiproject.domain.repository.SessionRepository
 import com.example.androidbasicpostsapiproject.domain.usecase.DeletePostUseCase
 import com.example.androidbasicpostsapiproject.domain.usecase.GetPostsUseCase
+import com.example.androidbasicpostsapiproject.domain.usecase.GetUserStatusUseCase
 import com.example.androidbasicpostsapiproject.domain.usecase.ObserveSessionUseCase
+import com.example.androidbasicpostsapiproject.domain.usecase.UpdateUserStatusUseCase
 import com.example.androidbasicpostsapiproject.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -469,7 +475,7 @@ class PostsDashboardViewModelTest {
         val viewModel = buildViewModel(repository = repository)
 
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
-        viewModel.onAction(event = PostsDashboardEvent.DismissDeleteDialog)
+        viewModel.onAction(event = PostsDashboardEvent.DismissDialog)
 
         val state = viewModel.uiState.value
         assertEquals(0, deleteCallCount)
@@ -512,7 +518,7 @@ class PostsDashboardViewModelTest {
         assertEquals(listOf(postThree), viewModel.uiState.value.posts)
 
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postThree.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
 
         val state = viewModel.uiState.value
         assertEquals(listOf(1, 2, 1), requestedPages)
@@ -555,7 +561,7 @@ class PostsDashboardViewModelTest {
         val viewModel = buildViewModel(repository = repository)
 
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
 
         val state = viewModel.uiState.value
         assertEquals(listOf(postOne.id), deletedIds)
@@ -600,14 +606,14 @@ class PostsDashboardViewModelTest {
         val viewModel = buildViewModel(repository = repository)
 
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
 
         assertTrue(viewModel.uiState.value.baseData.isLoading)
         assertEquals(1, deleteCallCount)
 
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postTwo.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
 
         assertEquals(1, deleteCallCount)
         assertNull(viewModel.uiState.value.baseData.dialog)
@@ -660,7 +666,7 @@ class PostsDashboardViewModelTest {
         assertEquals(listOf(postThree), viewModel.uiState.value.posts)
 
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postThree.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
 
         val errorState = viewModel.uiState.value
         assertEquals(listOf(1, 2), requestedPages)
@@ -724,7 +730,7 @@ class PostsDashboardViewModelTest {
         val viewModel = buildViewModel(repository = repository)
 
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
 
         val errorState = viewModel.uiState.value
         assertFalse(errorState.baseData.isLoading)
@@ -789,7 +795,7 @@ class PostsDashboardViewModelTest {
         val viewModel = buildViewModel(repository = repository)
 
         viewModel.onAction(event = PostsDashboardEvent.DeletePostClick(postId = postOne.id))
-        viewModel.onAction(event = PostsDashboardEvent.ConfirmDeletePost)
+        viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
 
         val state = viewModel.uiState.value
         assertEquals(2, getPostsCalls)
@@ -843,6 +849,397 @@ class PostsDashboardViewModelTest {
         assertNull(viewModel.uiState.value.baseData.error)
     }
 
+    @Test
+    fun `OnStatusChange updates statusText and derives isUpdateStatusEnabled`() = runTest {
+        val viewModel = buildViewModel(repository = FakePostRepository())
+
+        assertFalse(viewModel.uiState.value.isUpdateStatusEnabled)
+
+        viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "   "))
+        assertFalse(viewModel.uiState.value.isUpdateStatusEnabled)
+
+        viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "Working remotely"))
+        assertEquals("Working remotely", viewModel.uiState.value.statusText)
+        assertTrue(viewModel.uiState.value.isUpdateStatusEnabled)
+    }
+
+    @Test
+    fun `init loads user status once and pagination does not reload or overwrite draft statusText`() =
+        runTest {
+            var getStatusCalls = 0
+            val postRepository = FakePostRepository(
+                onGetPosts = { page ->
+                    val pageData = if (page == 1) {
+                        PaginatedPosts(posts = listOf(postOne, postTwo), totalItems = 4)
+                    } else {
+                        PaginatedPosts(posts = listOf(postThree, postFour), totalItems = 4)
+                    }
+                    flow { emit(value = NetworkResult.Success(data = pageData)) }
+                }
+            )
+            val authRepository = FakeAuthRepository(
+                onGetUserStatus = {
+                    getStatusCalls += 1
+                    flow {
+                        emit(
+                            value = NetworkResult.Success(
+                                data = GetUserStatusResult(status = "I am new!")
+                            )
+                        )
+                    }
+                }
+            )
+
+            val viewModel = buildViewModel(
+                repository = postRepository,
+                authRepository = authRepository
+            )
+
+            assertEquals(1, getStatusCalls)
+            assertEquals("I am new!", viewModel.uiState.value.statusText)
+
+            viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "Draft status"))
+            viewModel.onAction(event = PostsDashboardEvent.NextPageClick)
+
+            assertEquals(1, getStatusCalls)
+            assertEquals(2, viewModel.uiState.value.currentPage)
+            assertEquals("Draft status", viewModel.uiState.value.statusText)
+            assertFalse(viewModel.uiState.value.baseData.isLoading)
+            assertFalse(viewModel.uiState.value.isStatusLoading)
+        }
+
+    @Test
+    fun `loadUserStatus clears loading state when repository emits loading then success`() =
+        runTest {
+            val authRepository = FakeAuthRepository(
+                onGetUserStatus = {
+                    flow {
+                        emit(value = NetworkResult.Loading)
+                        emit(
+                            value = NetworkResult.Success(
+                                data = GetUserStatusResult(status = "Ready to code")
+                            )
+                        )
+                    }
+                }
+            )
+
+            val viewModel = buildViewModel(
+                repository = FakePostRepository(),
+                authRepository = authRepository
+            )
+
+            val state = viewModel.uiState.value
+            assertEquals("Ready to code", state.statusText)
+            assertFalse(state.baseData.isLoading)
+            assertFalse(state.isStatusLoading)
+            assertNull(state.baseData.error)
+        }
+
+    @Test
+    fun `loadUserStatus exposes BaseError on server error and clears isStatusLoading`() = runTest {
+        val authRepository = FakeAuthRepository(
+            onGetUserStatus = {
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Error(
+                            code = 500,
+                            errorTitle = "Database failure",
+                            errorBody = "{\"message\":\"Database failure\"}"
+                        )
+                    )
+                }
+            }
+        )
+
+        val viewModel = buildViewModel(
+            repository = FakePostRepository(),
+            authRepository = authRepository
+        )
+
+        val state = viewModel.uiState.value
+        assertFalse(state.baseData.isLoading)
+        assertFalse(state.isStatusLoading)
+        assertNotNull(state.baseData.error)
+        assertEquals(
+            UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 500"),
+            state.baseData.error?.errorTitle
+        )
+        assertEquals(
+            UiText.DynamicString(value = "Database failure"),
+            state.baseData.error?.errorBody
+        )
+    }
+
+    @Test
+    fun `loadUserStatus suppresses redundant error dialog on 401 unauthorized`() = runTest {
+        val authRepository = FakeAuthRepository(
+            onGetUserStatus = {
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Error(
+                            code = HTTP_STATUS_UNAUTHORIZED,
+                            errorTitle = "$ERROR_HTTP_PREFIX $HTTP_STATUS_UNAUTHORIZED",
+                            errorBody = "Not authenticated."
+                        )
+                    )
+                }
+            }
+        )
+
+        val viewModel = buildViewModel(
+            repository = FakePostRepository(),
+            authRepository = authRepository
+        )
+
+        assertFalse(viewModel.uiState.value.baseData.isLoading)
+        assertFalse(viewModel.uiState.value.isStatusLoading)
+        assertNull(viewModel.uiState.value.baseData.error)
+    }
+
+    @Test
+    fun `UpdateStatusClick emits loading then updates statusText shows SUCCESS dialog and ConfirmDialog dismisses it`() =
+        runTest {
+            var capturedStatus: String? = null
+            val authRepository = FakeAuthRepository(
+                onGetUserStatus = {
+                    flow {
+                        emit(
+                            value = NetworkResult.Success(
+                                data = GetUserStatusResult(status = "Initial status")
+                            )
+                        )
+                    }
+                },
+                onUpdateUserStatus = { status ->
+                    capturedStatus = status
+                    flow {
+                        emit(value = NetworkResult.Loading)
+                        emit(
+                            value = NetworkResult.Success(
+                                data = UpdateUserStatusResult(
+                                    message = "User updated.",
+                                    status = "Updated status"
+                                )
+                            )
+                        )
+                    }
+                }
+            )
+            val viewModel = buildViewModel(
+                repository = FakePostRepository(),
+                authRepository = authRepository
+            )
+
+            viewModel.onAction(
+                event = PostsDashboardEvent.OnStatusChange(status = "  Updated status  ")
+            )
+            viewModel.onAction(event = PostsDashboardEvent.UpdateStatusClick)
+
+            val state = viewModel.uiState.value
+            assertEquals("Updated status", capturedStatus)
+            assertFalse(state.baseData.isLoading)
+            assertFalse(state.isStatusLoading)
+            assertNull(state.baseData.error)
+            assertEquals("Updated status", state.statusText)
+            val dialog = state.baseData.dialog
+            assertNotNull(dialog)
+            assertEquals(BaseDialogType.SUCCESS, dialog?.type)
+            assertEquals(
+                UiText.StringResource(resId = R.string.update_user_status_success_title),
+                dialog?.title
+            )
+            assertEquals(
+                UiText.StringResource(resId = R.string.update_user_status_success_message),
+                dialog?.message
+            )
+            assertEquals(
+                UiText.StringResource(resId = R.string.btn_accept),
+                dialog?.confirmButtonText
+            )
+
+            viewModel.onAction(event = PostsDashboardEvent.ConfirmDialog)
+
+            assertNull(viewModel.uiState.value.baseData.dialog)
+        }
+
+    @Test
+    fun `UpdateStatusClick ignores blank status without invoking repository`() = runTest {
+        var updateCallCount = 0
+        val authRepository = FakeAuthRepository(
+            onUpdateUserStatus = { status ->
+                updateCallCount += 1
+                flow {
+                    emit(
+                        value = NetworkResult.Success(
+                            data = UpdateUserStatusResult(
+                                message = "User updated.",
+                                status = status
+                            )
+                        )
+                    )
+                }
+            }
+        )
+        val viewModel = buildViewModel(
+            repository = FakePostRepository(),
+            authRepository = authRepository
+        )
+
+        viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "   "))
+        viewModel.onAction(event = PostsDashboardEvent.UpdateStatusClick)
+
+        assertEquals(0, updateCallCount)
+        assertNull(viewModel.uiState.value.baseData.dialog)
+        assertNull(viewModel.uiState.value.baseData.error)
+    }
+
+    @Test
+    fun `UpdateStatusClick falls back to trimmed status when server omits status in response`() =
+        runTest {
+            val authRepository = FakeAuthRepository(
+                onUpdateUserStatus = {
+                    flow {
+                        emit(value = NetworkResult.Loading)
+                        emit(
+                            value = NetworkResult.Success(
+                                data = UpdateUserStatusResult(
+                                    message = "User updated.",
+                                    status = ""
+                                )
+                            )
+                        )
+                    }
+                }
+            )
+            val viewModel = buildViewModel(
+                repository = FakePostRepository(),
+                authRepository = authRepository
+            )
+
+            viewModel.onAction(
+                event = PostsDashboardEvent.OnStatusChange(status = "  Fallback status  ")
+            )
+            viewModel.onAction(event = PostsDashboardEvent.UpdateStatusClick)
+
+            assertEquals("Fallback status", viewModel.uiState.value.statusText)
+            assertNotNull(viewModel.uiState.value.baseData.dialog)
+        }
+
+    @Test
+    fun `UpdateStatusClick drops concurrent requests while update is in flight`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var updateCallCount = 0
+        val authRepository = FakeAuthRepository(
+            onUpdateUserStatus = { status ->
+                updateCallCount += 1
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    gate.await()
+                    emit(
+                        value = NetworkResult.Success(
+                            data = UpdateUserStatusResult(
+                                message = "User updated.",
+                                status = status
+                            )
+                        )
+                    )
+                }
+            }
+        )
+        val viewModel = buildViewModel(
+            repository = FakePostRepository(),
+            authRepository = authRepository
+        )
+
+        viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "First status"))
+        viewModel.onAction(event = PostsDashboardEvent.UpdateStatusClick)
+        assertTrue(viewModel.uiState.value.baseData.isLoading)
+        assertTrue(viewModel.uiState.value.isStatusLoading)
+        assertEquals(1, updateCallCount)
+
+        viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "Second status"))
+        viewModel.onAction(event = PostsDashboardEvent.UpdateStatusClick)
+        assertEquals(1, updateCallCount)
+
+        gate.complete(value = Unit)
+
+        assertFalse(viewModel.uiState.value.baseData.isLoading)
+        assertFalse(viewModel.uiState.value.isStatusLoading)
+        assertEquals("First status", viewModel.uiState.value.statusText)
+    }
+
+    @Test
+    fun `UpdateStatusClick exposes BaseError on 422 validation error and preserves statusText`() =
+        runTest {
+            val authRepository = FakeAuthRepository(
+                onUpdateUserStatus = {
+                    flow {
+                        emit(value = NetworkResult.Loading)
+                        emit(
+                            value = NetworkResult.Error(
+                                code = 422,
+                                errorTitle = "$ERROR_HTTP_PREFIX 422",
+                                errorBody = "Validation failed!"
+                            )
+                        )
+                    }
+                }
+            )
+            val viewModel = buildViewModel(
+                repository = FakePostRepository(),
+                authRepository = authRepository
+            )
+
+            viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "Draft"))
+            viewModel.onAction(event = PostsDashboardEvent.UpdateStatusClick)
+
+            val state = viewModel.uiState.value
+            assertFalse(state.baseData.isLoading)
+            assertFalse(state.isStatusLoading)
+            assertEquals("Draft", state.statusText)
+            assertNotNull(state.baseData.error)
+            assertEquals(
+                UiText.DynamicString(value = "$ERROR_HTTP_PREFIX 422"),
+                state.baseData.error?.errorTitle
+            )
+            assertEquals(
+                UiText.DynamicString(value = "Validation failed!"),
+                state.baseData.error?.errorBody
+            )
+        }
+
+    @Test
+    fun `UpdateStatusClick suppresses redundant error dialog on 401 unauthorized`() = runTest {
+        val authRepository = FakeAuthRepository(
+            onUpdateUserStatus = {
+                flow {
+                    emit(value = NetworkResult.Loading)
+                    emit(
+                        value = NetworkResult.Error(
+                            code = HTTP_STATUS_UNAUTHORIZED,
+                            errorTitle = "$ERROR_HTTP_PREFIX $HTTP_STATUS_UNAUTHORIZED",
+                            errorBody = "Not authenticated."
+                        )
+                    )
+                }
+            }
+        )
+        val viewModel = buildViewModel(
+            repository = FakePostRepository(),
+            authRepository = authRepository
+        )
+
+        viewModel.onAction(event = PostsDashboardEvent.OnStatusChange(status = "New status"))
+        viewModel.onAction(event = PostsDashboardEvent.UpdateStatusClick)
+
+        assertFalse(viewModel.uiState.value.baseData.isLoading)
+        assertFalse(viewModel.uiState.value.isStatusLoading)
+        assertNull(viewModel.uiState.value.baseData.error)
+    }
+
     private fun sliceBackendPosts(
         allPosts: List<Post>,
         page: Int,
@@ -865,12 +1262,15 @@ class PostsDashboardViewModelTest {
 
     private fun buildViewModel(
         repository: PostRepository,
-        sessionRepository: SessionRepository = FakeSessionRepository()
+        sessionRepository: SessionRepository = FakeSessionRepository(),
+        authRepository: AuthRepository = FakeAuthRepository()
     ): PostsDashboardViewModel {
         return PostsDashboardViewModel(
             getPostsUseCase = GetPostsUseCase(repository = repository),
             deletePostUseCase = DeletePostUseCase(repository = repository),
-            observeSessionUseCase = ObserveSessionUseCase(sessionRepository = sessionRepository)
+            observeSessionUseCase = ObserveSessionUseCase(sessionRepository = sessionRepository),
+            getUserStatusUseCase = GetUserStatusUseCase(authRepository = authRepository),
+            updateUserStatusUseCase = UpdateUserStatusUseCase(authRepository = authRepository)
         )
     }
 
@@ -929,5 +1329,46 @@ class PostsDashboardViewModelTest {
 
         override fun deletePost(postId: String): Flow<NetworkResult<Unit>> =
             onDeletePost(postId)
+    }
+
+    private class FakeAuthRepository(
+        private val onGetUserStatus: () -> Flow<NetworkResult<GetUserStatusResult>> = {
+            flow {
+                emit(
+                    value = NetworkResult.Success(
+                        data = GetUserStatusResult(status = "")
+                    )
+                )
+            }
+        },
+        private val onUpdateUserStatus: (String) -> Flow<NetworkResult<UpdateUserStatusResult>> = { status ->
+            flow {
+                emit(
+                    value = NetworkResult.Success(
+                        data = UpdateUserStatusResult(
+                            message = "User updated.",
+                            status = status
+                        )
+                    )
+                )
+            }
+        }
+    ) : AuthRepository {
+        override fun login(
+            email: String,
+            password: String
+        ): Flow<NetworkResult<UserSession>> = flow { emit(value = NetworkResult.Loading) }
+
+        override fun signup(
+            email: String,
+            password: String,
+            name: String
+        ): Flow<NetworkResult<SignupResult>> = flow { emit(value = NetworkResult.Loading) }
+
+        override fun getUserStatus(): Flow<NetworkResult<GetUserStatusResult>> =
+            onGetUserStatus()
+
+        override fun updateUserStatus(status: String): Flow<NetworkResult<UpdateUserStatusResult>> =
+            onUpdateUserStatus(status)
     }
 }

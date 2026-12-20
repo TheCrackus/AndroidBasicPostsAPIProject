@@ -152,12 +152,12 @@ fun PostsDashboardScreen(
         },
         onDialogDismiss = {
             onAction(
-                PostsDashboardEvent.DismissDeleteDialog
+                PostsDashboardEvent.DismissDialog
             )
         },
         onDialogConfirm = {
             onAction(
-                PostsDashboardEvent.ConfirmDeletePost
+                PostsDashboardEvent.ConfirmDialog
             )
         }
     ) {
@@ -184,6 +184,8 @@ fun PostsDashboardScreen(
             item(key = DASHBOARD_KEY_STATUS_SECTION) {
                 StatusUpdateSection(
                     statusText = uiState.statusText,
+                    isInputEnabled = !uiState.baseData.isLoading && !uiState.isStatusLoading,
+                    isUpdateEnabled = uiState.isUpdateStatusEnabled,
                     onStatusChange = {
                         onAction(
                             PostsDashboardEvent.OnStatusChange(
@@ -281,6 +283,8 @@ fun PostsDashboardScreen(
 @Composable
 private fun StatusUpdateSection(
     statusText: String,
+    isInputEnabled: Boolean,
+    isUpdateEnabled: Boolean,
     onStatusChange: (String) -> Unit,
     onUpdateClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -295,6 +299,7 @@ private fun StatusUpdateSection(
         OutlinedTextField(
             value = statusText,
             onValueChange = onStatusChange,
+            enabled = isInputEnabled,
             placeholder = {
                 Text(
                     text = stringResource(id = R.string.status_placeholder),
@@ -317,11 +322,14 @@ private fun StatusUpdateSection(
 
         TextButton(
             onClick = onUpdateClick,
-            shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL)
+            enabled = isUpdateEnabled,
+            shape = RoundedCornerShape(size = CORNER_RADIUS_EXTRA_SMALL),
+            colors = ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.primary
+            )
         ) {
             Text(
                 text = stringResource(id = R.string.btn_update_status),
-                color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge
             )
         }

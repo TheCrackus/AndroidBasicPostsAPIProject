@@ -2,7 +2,9 @@ package com.example.androidbasicpostsapiproject.domain.repository
 
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UpdateUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.UserSession
+import com.example.androidbasicpostsapiproject.domain.model.GetUserStatusResult
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -43,4 +45,29 @@ interface AuthRepository {
         password: String,
         name: String
     ): Flow<NetworkResult<SignupResult>>
+
+    /**
+     * Fetches the authenticated user's current status message via `GET /auth/status`.
+     *
+     * Implementations should emit [NetworkResult.Loading] before executing the remote request,
+     * followed by either [NetworkResult.Success] with [GetUserStatusResult] or
+     * [NetworkResult.Error] on authentication or network failure.
+     *
+     * @return Cold [Flow] emitting lifecycle states for the status fetch request.
+     */
+    fun getUserStatus(): Flow<NetworkResult<GetUserStatusResult>>
+
+    /**
+     * Updates the authenticated user's status message via `PATCH /auth/status`.
+     *
+     * Implementations should emit [NetworkResult.Loading] before executing the remote request,
+     * followed by either [NetworkResult.Success] with [UpdateUserStatusResult] or
+     * [NetworkResult.Error] on validation, authentication, or network failure.
+     *
+     * @param status New status message to persist for the active user.
+     * @return Cold [Flow] emitting lifecycle states for the status update request.
+     */
+    fun updateUserStatus(
+        status: String
+    ): Flow<NetworkResult<UpdateUserStatusResult>>
 }

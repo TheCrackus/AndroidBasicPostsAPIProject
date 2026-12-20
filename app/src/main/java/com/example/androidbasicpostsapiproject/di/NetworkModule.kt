@@ -45,6 +45,7 @@ val networkModule = module {
     single {
         HttpLoggingInterceptor().apply {
             redactHeader(name = AUTHORIZATION_HEADER)
+
             level = if (BuildConfig.DEBUG) {
                 HttpLoggingInterceptor.Level.BODY
             } else {

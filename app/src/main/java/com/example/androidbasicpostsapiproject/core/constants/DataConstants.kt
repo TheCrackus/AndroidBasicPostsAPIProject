@@ -78,6 +78,10 @@ const val DEFAULT_POST_IMAGE_FILENAME_JPG = "post_image.jpg"
 
 const val AUTH_SIGNUP_API_ENDPOINT = "auth/signup"
 
+const val AUTH_USER_STATUS_API_ENDPOINT = "auth/status"
+
+const val AUTH_USER_STATUS_DTO = "status"
+
 const val AUTH_EMAIL_DTO = "email"
 
 const val AUTH_PASSWORD_DTO = "password"

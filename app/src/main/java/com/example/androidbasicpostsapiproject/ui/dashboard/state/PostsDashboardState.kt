@@ -18,6 +18,8 @@ import com.example.androidbasicpostsapiproject.domain.model.Post
  * @property totalItems Total number of posts available across all pages reported by the backend.
  * @property perPage Fixed page size matching the backend pagination contract.
  * @property statusText Current text entered in the status input bar.
+ * @property isStatusLoading `true` while an initial status fetch or status update request is in
+ * flight.
  * @property pendingDeletePostId Identifier of the post awaiting user confirmation before deletion,
  * or `null` when no delete confirmation dialog is active.
  */
@@ -29,6 +31,7 @@ data class PostsDashboardState(
     val totalItems: Int = 0,
     val perPage: Int = DEFAULT_POSTS_PER_PAGE,
     val statusText: String = BASE_EMPTY_STRING,
+    val isStatusLoading: Boolean = false,
     val pendingDeletePostId: String? = null
 ) : BaseState {
     /** Total number of pages derived from [totalItems] and [perPage] (minimum [INITIAL_POSTS_PAGE]). */
@@ -50,4 +53,8 @@ data class PostsDashboardState(
     /** `true` when at least one pagination navigation action should be rendered. */
     val showPaginationControls: Boolean
         get() = hasPreviousPage || hasNextPage
+
+    /** `true` when [statusText] is non-blank and no status or blocking operation is active. */
+    val isUpdateStatusEnabled: Boolean
+        get() = statusText.isNotBlank() && !isStatusLoading && !baseData.isLoading
 }

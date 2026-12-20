@@ -6,7 +6,9 @@ import com.example.androidbasicpostsapiproject.core.constants.HTTP_STATUS_UNAUTH
 import com.example.androidbasicpostsapiproject.core.constants.TIME_ERROR_MESSAGE
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
 import com.example.androidbasicpostsapiproject.core.ui.state.UiText
+import com.example.androidbasicpostsapiproject.domain.model.GetUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UpdateUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.UserSession
 import com.example.androidbasicpostsapiproject.domain.repository.AuthRepository
 import com.example.androidbasicpostsapiproject.domain.usecase.LoginUseCase
@@ -235,6 +237,12 @@ class LoginViewModelTest {
                 password: String,
                 name: String
             ): Flow<NetworkResult<SignupResult>> = flow { emit(value = NetworkResult.Loading) }
+
+            override fun getUserStatus(): Flow<NetworkResult<GetUserStatusResult>> =
+                flow { emit(value = NetworkResult.Loading) }
+
+            override fun updateUserStatus(status: String): Flow<NetworkResult<UpdateUserStatusResult>> =
+                flow { emit(value = NetworkResult.Loading) }
         }
         return LoginViewModel(
             loginUseCase = LoginUseCase(authRepository = repository)

@@ -6,6 +6,7 @@ import com.example.androidbasicpostsapiproject.core.constants.AUTH_PASSWORD_DTO
 import com.example.androidbasicpostsapiproject.core.constants.AUTH_RESPONSE_MESSAGE_DTO
 import com.example.androidbasicpostsapiproject.core.constants.AUTH_TOKEN_DTO
 import com.example.androidbasicpostsapiproject.core.constants.AUTH_USER_ID_DTO
+import com.example.androidbasicpostsapiproject.core.constants.AUTH_USER_STATUS_DTO
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -66,4 +67,40 @@ data class SignupResponseDto(
     val message: String? = null,
     @SerialName(value = AUTH_USER_ID_DTO)
     val userId: String? = null
+)
+
+/**
+ * JSON response envelope returned by `GET /auth/status` on `200 OK`.
+ *
+ * @property status Current status message of the authenticated user, if present.
+ */
+@Serializable
+data class GetUserStatusResponseDto(
+    @SerialName(value = AUTH_USER_STATUS_DTO)
+    val status: String? = null
+)
+
+/**
+ * JSON request payload sent to `PATCH /auth/status` to update the authenticated user's status.
+ *
+ * @property status New status text to persist server-side.
+ */
+@Serializable
+data class UpdateUserStatusRequestDto(
+    @SerialName(value = AUTH_USER_STATUS_DTO)
+    val status: String
+)
+
+/**
+ * JSON response envelope returned by `PATCH /auth/status` on `200 OK`.
+ *
+ * @property message Server confirmation message, if present.
+ * @property status Updated status text echoed by the server, if present.
+ */
+@Serializable
+data class UpdateUserStatusResponseDto(
+    @SerialName(value = AUTH_RESPONSE_MESSAGE_DTO)
+    val message: String? = null,
+    @SerialName(value = AUTH_USER_STATUS_DTO)
+    val status: String? = null
 )

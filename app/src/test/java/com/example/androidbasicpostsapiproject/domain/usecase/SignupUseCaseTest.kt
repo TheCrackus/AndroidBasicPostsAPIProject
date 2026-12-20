@@ -2,7 +2,9 @@ package com.example.androidbasicpostsapiproject.domain.usecase
 
 import com.example.androidbasicpostsapiproject.core.constants.ERROR_HTTP_PREFIX
 import com.example.androidbasicpostsapiproject.core.network.NetworkResult
+import com.example.androidbasicpostsapiproject.domain.model.GetUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.SignupResult
+import com.example.androidbasicpostsapiproject.domain.model.UpdateUserStatusResult
 import com.example.androidbasicpostsapiproject.domain.model.UserSession
 import com.example.androidbasicpostsapiproject.domain.repository.AuthRepository
 import kotlinx.coroutines.flow.Flow
@@ -89,5 +91,11 @@ class SignupUseCaseTest {
             password: String,
             name: String
         ): Flow<NetworkResult<SignupResult>> = onSignup(email, password, name)
+
+        override fun getUserStatus(): Flow<NetworkResult<GetUserStatusResult>> =
+            flow { emit(value = NetworkResult.Loading) }
+
+        override fun updateUserStatus(status: String): Flow<NetworkResult<UpdateUserStatusResult>> =
+            flow { emit(value = NetworkResult.Loading) }
     }
 }
